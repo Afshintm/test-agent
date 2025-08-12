@@ -39,18 +39,18 @@ async def main():
     print(f'azure_model_name: {config["azure_model_name"]}')
     print(f'azure_api_version: {config["azure_api_version"]}')
 
-    # agent = AIWebTestingAgent(
-    #     azure_endpoint="https://your-resource.openai.azure.com/",
-    #     api_key="your-azure-openai-api-key",
-    #     api_version="2024-02-15-preview",
-    #     deployment_name="gpt-4o"  # Your GPT-4o deployment name
-    # )
+    agent = AIWebTestingAgent(
+        azure_endpoint=config["azure_endpoint"],
+        api_key=config["azure_api_key"],
+        api_version=config["azure_api_version"],
+        deployment_name=config["azure_model_name"]
+    )
     
-    # # Test a website
-    # result = await agent.test_website("https://example.com")
+    # Test a website
+    result = await agent.test_website("https://example.com")
     
-    # # Print results
-    # print(json.dumps(result, indent=2, default=str))
+    # Print results
+    print(json.dumps(result, indent=2, default=str))
 
 # Alternative initialization for environment variables
 async def main_with_env():
@@ -112,34 +112,34 @@ class LangChainAIClient:
         self.test_generation_prompt = PromptTemplate(
             template="""You are an expert web testing engineer. Analyze the following website and generate comprehensive test scenarios.
 
-Website URL: {url}
-Status Code: {status_code}
-Response Time: {response_time}s
-Content Analysis:
-- Has Forms: {has_forms}
-- Has Buttons: {has_buttons}
-- Has Links: {has_links}
-- Has Images: {has_images}
+            Website URL: {url}
+            Status Code: {status_code}
+            Response Time: {response_time}s
+            Content Analysis:
+            - Has Forms: {has_forms}
+            - Has Buttons: {has_buttons}
+            - Has Links: {has_links}
+            - Has Images: {has_images}
 
-Content Preview:
-{content_preview}
+            Content Preview:
+            {content_preview}
 
-Generate 5-7 comprehensive test scenarios covering:
-1. Functionality tests (forms, buttons, navigation, user interactions)
-2. Performance tests (load time, responsiveness, resource optimization)
-3. Accessibility tests (alt text, keyboard navigation, ARIA labels, color contrast)
-4. Security tests (XSS prevention, form validation, HTTPS, security headers)
-5. Mobile responsiveness tests
-6. SEO basics (meta tags, structured data)
+            Generate 5-7 comprehensive test scenarios covering:
+            1. Functionality tests (forms, buttons, navigation, user interactions)
+            2. Performance tests (load time, responsiveness, resource optimization)
+            3. Accessibility tests (alt text, keyboard navigation, ARIA labels, color contrast)
+            4. Security tests (XSS prevention, form validation, HTTPS, security headers)
+            5. Mobile responsiveness tests
+            6. SEO basics (meta tags, structured data)
 
-For each test, provide:
-- test_name: Clear, descriptive name
-- test_type: One of [functionality, performance, accessibility, security, mobile, seo]
-- priority: high, medium, or low
-- steps: Detailed steps to execute the test
-- expected_outcome: What should happen if the test passes
+            For each test, provide:
+            - test_name: Clear, descriptive name
+            - test_type: One of [functionality, performance, accessibility, security, mobile, seo]
+            - priority: high, medium, or low
+            - steps: Detailed steps to execute the test
+            - expected_outcome: What should happen if the test passes
 
-{format_instructions}""",
+            {format_instructions}""",
             input_variables=["url", "status_code", "response_time", "has_forms", "has_buttons", 
                            "has_links", "has_images", "content_preview"],
             partial_variables={"format_instructions": self.test_suite_parser.get_format_instructions()}
@@ -148,27 +148,27 @@ For each test, provide:
         self.issue_analysis_prompt = PromptTemplate(
             template="""You are an expert web developer and QA engineer. Analyze the following failed test and provide detailed recommendations.
 
-Test Information:
-- Test Name: {test_name}
-- Test Type: {test_type}
-- URL: {url}
-- Execution Time: {execution_time}s
+            Test Information:
+            - Test Name: {test_name}
+            - Test Type: {test_type}
+            - URL: {url}
+            - Execution Time: {execution_time}s
 
-Issues Found:
-{issues}
+            Issues Found:
+            {issues}
 
-Test Details:
-{test_details}
+            Test Details:
+            {test_details}
 
-Provide a comprehensive analysis including:
-1. Severity assessment (critical/high/medium/low) based on impact to users and business
-2. Root cause analysis - what's causing this issue technically
-3. Detailed fix recommendations with specific code examples, configuration changes, or implementation steps
-4. Prevention strategy to avoid similar issues in the future
+            Provide a comprehensive analysis including:
+            1. Severity assessment (critical/high/medium/low) based on impact to users and business
+            2. Root cause analysis - what's causing this issue technically
+            3. Detailed fix recommendations with specific code examples, configuration changes, or implementation steps
+            4. Prevention strategy to avoid similar issues in the future
 
-Consider web standards, accessibility guidelines (WCAG), performance best practices, and security implications.
+            Consider web standards, accessibility guidelines (WCAG), performance best practices, and security implications.
 
-{format_instructions}""",
+            {format_instructions}""",
             input_variables=["test_name", "test_type", "url", "execution_time", "issues", "test_details"],
             partial_variables={"format_instructions": self.issue_analysis_parser.get_format_instructions()}
         )
@@ -763,17 +763,6 @@ class AIWebTestingAgent:
             recommendations.append("🔒 Strengthen security measures")
         
         return recommendations
-
-# Example usage
-async def main():
-    # Initialize the agent with your AI API key
-    agent = AIWebTestingAgent(ai_api_key="your-openai-api-key")
-    
-    # Test a website
-    result = await agent.test_website("https://example.com")
-    
-    # Print results
-    print(json.dumps(result, indent=2))
 
 if __name__ == "__main__":
     asyncio.run(main())

@@ -58,4 +58,4 @@ Web browser automation setup
 Usage Example:
 pythonagent = AIWebTestingAgent(ai_api_key="your-key")
 result = await agent.test_website("https://yoursite.com")
-The agent will automatically generate tests, run them, analyze failures, and provide AI-generated solutions. Would you like me to explain any specific component in more detail or help you adapt it for your particular use case?
+The agent will automatically generate tests, run them, analyze failures, and provide AI-generated solutions.
