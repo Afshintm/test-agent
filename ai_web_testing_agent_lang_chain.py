@@ -20,23 +20,37 @@ import os
 
 
 load_dotenv()  # Load environment variables from .env file
-OPEN_AI_API_KEY = os.getenv("OPEN_AI_API_KEY")
+#OPEN_AI_API_KEY = os.getenv("OPEN_AI_API_KEY")
+
+config = {
+    "azure_api_key": os.getenv("AZURE_OPENAI_KEY"),
+    "azure_endpoint": os.getenv("AZURE_OPENAI_ENDPOINT"),
+    "azure_model_name": os.getenv("CHATGPT_MODEL"),
+    "azure_api_version": os.getenv("AZURE_OPENAI_APIVERSION")
+}
+
+
 
 # Example usage
 async def main():
     # Initialize the agent with your Azure OpenAI configuration
-    agent = AIWebTestingAgent(
-        azure_endpoint="https://your-resource.openai.azure.com/",
-        api_key="your-azure-openai-api-key",
-        api_version="2024-02-15-preview",
-        deployment_name="gpt-4o"  # Your GPT-4o deployment name
-    )
+    print(f'azure_endpoint: {config["azure_endpoint"]}')
+    print(f'azure_api_key: {config["azure_api_key"]}')
+    print(f'azure_model_name: {config["azure_model_name"]}')
+    print(f'azure_api_version: {config["azure_api_version"]}')
+
+    # agent = AIWebTestingAgent(
+    #     azure_endpoint="https://your-resource.openai.azure.com/",
+    #     api_key="your-azure-openai-api-key",
+    #     api_version="2024-02-15-preview",
+    #     deployment_name="gpt-4o"  # Your GPT-4o deployment name
+    # )
     
-    # Test a website
-    result = await agent.test_website("https://example.com")
+    # # Test a website
+    # result = await agent.test_website("https://example.com")
     
-    # Print results
-    print(json.dumps(result, indent=2, default=str))
+    # # Print results
+    # print(json.dumps(result, indent=2, default=str))
 
 # Alternative initialization for environment variables
 async def main_with_env():
@@ -47,6 +61,13 @@ async def main_with_env():
         api_key=os.getenv("AZURE_OPENAI_API_KEY"),
         api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-15-preview"),
         deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME", "gpt-4o")
+        )
+    
+    # Test a website
+    result = await agent.test_website("https://example.com")
+    
+    # Print results
+    print(json.dumps(result, indent=2, default=str))
 
 # Pydantic models for structured outputs
 class TestScenario(BaseModel):
@@ -215,6 +236,8 @@ Consider web standards, accessibility guidelines (WCAG), performance best practi
                 suggested_fix="Please review the test details manually and consult web development best practices",
                 prevention_strategy="Implement comprehensive testing procedures"
             )
+
+@dataclass
 class TestResult:
     test_name: str
     url: str
@@ -232,7 +255,7 @@ class Issue:
     element: Optional[str] = None
     suggested_fix: Optional[str] = None
 
-@dataclass
+class WebTestGenerator:
     """Generates tests based on URL analysis and AI recommendations"""
     
     def __init__(self, ai_client):
