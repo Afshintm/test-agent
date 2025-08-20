@@ -1,4 +1,10 @@
-Key Components:
+## What is this repository for
+This is an AI agent which is able to check website and
+- Generate some tests 
+- Execute the tests
+- Provide test execution report and recommendations
+
+### Key Components:
 1. WebTestGenerator
 
 Analyzes websites using both traditional methods and AI
@@ -47,15 +53,35 @@ Issue categorization and prioritization
 Actionable fix recommendations
 Overall website health score
 
-Setup Requirements:
-bashpip install selenium requests openai asyncio
-You'll also need:
+### Usage Example:
 
-ChromeDriver for Selenium
-OpenAI API key (or adapt for your preferred AI service)
-Web browser automation setup
+pythonagent = AIWebTestingAgent("your_llm_api_endpoint", "your_llm_api_key","your_llm_deployed_version", "your_llm_name")
+result = await agent.test_website("https://www.cashrewards.com.au/account/login")
+The agent will automatically generate tests, run them, analyze failures, and provide AI-generated solutions.
 
+<<<<<<< HEAD
 Usage Example:
 pythonagent = AIWebTestingAgent(ai_api_key="your-key")
 result = await agent.test_website("https://yoursite.com")
 The agent will automatically generate tests, run them, analyze failures, and provide AI-generated solutions.
+=======
+### How to run locally
+- Create a python environment
+```
+conda create -n your_env_name python=3.12
+```
+
+```
+conda activate your_env_name
+```
+
+- Install the requirements.txt 
+```
+pip install -r requirements.txt
+```
+
+- Run the Agent within t_agent.py
+```
+python t_agent.py
+```
+>>>>>>> 2c11381f98257f89680db4b7f6c583a29beafa1c

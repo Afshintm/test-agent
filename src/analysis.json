@@ -1,0 +1,84 @@
+{
+    "status_code": 200,
+    "response_time": 0.128845,
+    "content_length": 30591,
+    "has_forms": true,
+    "has_buttons": true,
+    "has_links": false,
+    "has_images": true,
+    "suggested_tests": [
+        {
+            "test_name": "Verify login form functionality",
+            "test_type": "functionality",
+            "priority": "high",
+            "steps": [
+                "Navigate to https://www.cashrewards.com.au/account/login",
+                "Enter valid credentials",
+                "Click the 'Sign In' button",
+                "Verify successful login and redirection"
+            ]
+        },
+        {
+            "test_name": "Test login form validation",
+            "test_type": "functionality",
+            "priority": "high",
+            "steps": [
+                "Navigate to https://www.cashrewards.com.au/account/login",
+                "Leave the username and password fields empty",
+                "Click the 'Sign In' button",
+                "Verify error messages are displayed for empty fields"
+            ]
+        },
+        {
+            "test_name": "Measure page load time",
+            "test_type": "performance",
+            "priority": "medium",
+            "steps": [
+                "Navigate to https://www.cashrewards.com.au/account/login",
+                "Use browser developer tools to measure page load time",
+                "Ensure load time is within acceptable limits (e.g., under 3 seconds)"
+            ]
+        },
+        {
+            "test_name": "Check keyboard navigation accessibility",
+            "test_type": "accessibility",
+            "priority": "high",
+            "steps": [
+                "Navigate to https://www.cashrewards.com.au/account/login",
+                "Use the keyboard to navigate through form fields and buttons",
+                "Verify all elements are accessible and focusable using the keyboard"
+            ]
+        },
+        {
+            "test_name": "Test for basic XSS vulnerabilities",
+            "test_type": "security",
+            "priority": "high",
+            "steps": [
+                "Navigate to https://www.cashrewards.com.au/account/login",
+                "Enter a script tag in the username field",
+                "Submit the form",
+                "Verify that the script is not executed and proper validation is in place"
+            ]
+        },
+        {
+            "test_name": "Verify mobile responsiveness",
+            "test_type": "mobile responsiveness",
+            "priority": "medium",
+            "steps": [
+                "Open https://www.cashrewards.com.au/account/login on a mobile device or emulator",
+                "Check layout and functionality on different screen sizes",
+                "Ensure all elements are properly aligned and accessible"
+            ]
+        },
+        {
+            "test_name": "Check alt text for images",
+            "test_type": "accessibility",
+            "priority": "medium",
+            "steps": [
+                "Navigate to https://www.cashrewards.com.au/account/login",
+                "Inspect images using browser developer tools",
+                "Verify that all images have appropriate alt text"
+            ]
+        }
+    ]
+}
