@@ -1,4 +1,3 @@
-import asyncio
 import json
 import logging
 from dataclasses import dataclass, asdict
@@ -22,52 +21,51 @@ import os
 load_dotenv()  # Load environment variables from .env file
 #OPEN_AI_API_KEY = os.getenv("OPEN_AI_API_KEY")
 
+
+# Define a function to read a JSON config file and return its contents as a dictionary.
+def read_json_file_as_dictionary(json_file):
+  """Reads a JSON config file and returns a dictionary."""
+  with open(json_file, 'r') as f:
+    return json.load(f)
+
+# Define a function to read a JSON file and return its contents as json object
+def read_json_file_as_json_object(json_file):
+  """Reads a JSON file and returns its contents as a JSON object."""
+  with open(json_file, 'r') as f:
+    return json.load(f)
+
+def retrieve_secrets(secret_name):
+  secret_value = os.environ[secret_name]
+  if not secret_value:
+    print(f"{secret_name} is not found.")
+    raise ValueError(f"Secret '{secret_name}' is not set or is empty.")
+  return secret_value
+
 config = {
-    "azure_api_key": os.getenv("AZURE_OPENAI_KEY"),
-    "azure_endpoint": os.getenv("AZURE_OPENAI_ENDPOINT"),
-    "azure_model_name": os.getenv("CHATGPT_MODEL"),
-    "azure_api_version": os.getenv("AZURE_OPENAI_APIVERSION")
+    "azure_api_key": retrieve_secrets("AZURE_OPENAI_KEY"),
+    "azure_endpoint": retrieve_secrets("AZURE_OPENAI_ENDPOINT"),
+    "azure_model_name": retrieve_secrets("CHATGPT_MODEL"),
+    "azure_api_version": retrieve_secrets("AZURE_OPENAI_APIVERSION")
 }
 
 
-
 # Example usage
-async def main():
-    # Initialize the agent with your Azure OpenAI configuration
-    print(f'azure_endpoint: {config["azure_endpoint"]}')
-    print(f'azure_api_key: {config["azure_api_key"]}')
-    print(f'azure_model_name: {config["azure_model_name"]}')
-    print(f'azure_api_version: {config["azure_api_version"]}')
-
-    # agent = AIWebTestingAgent(
-    #     azure_endpoint="https://your-resource.openai.azure.com/",
-    #     api_key="your-azure-openai-api-key",
-    #     api_version="2024-02-15-preview",
-    #     deployment_name="gpt-4o"  # Your GPT-4o deployment name
-    # )
-    
-    # # Test a website
-    # result = await agent.test_website("https://example.com")
-    
-    # # Print results
-    # print(json.dumps(result, indent=2, default=str))
-
-# Alternative initialization for environment variables
-async def main_with_env():
-    import os
-    
+def main():
+    # Initialize the AI Web Testing Agent with the Azure OpenAI model
     agent = AIWebTestingAgent(
-        azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
-        api_key=os.getenv("AZURE_OPENAI_API_KEY"),
-        api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-15-preview"),
-        deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME", "gpt-4o")
-        )
-    
+        azure_endpoint=config["azure_endpoint"],
+        api_key=config["azure_api_key"],
+        api_version=config["azure_api_version"],
+        deployment_name=config["azure_model_name"]
+    )
+
     # Test a website
-    result = await agent.test_website("https://example.com")
+    result = agent.test_website("https://www.cashrewards.com.au/account/login")
     
     # Print results
     print(json.dumps(result, indent=2, default=str))
+
+# Alternative initialization for environment variables
 
 # Pydantic models for structured outputs
 class TestScenario(BaseModel):
@@ -100,8 +98,8 @@ class LangChainAIClient:
             api_key=api_key,
             api_version=api_version,
             azure_deployment=deployment_name,
-            temperature=0.1,
-            max_tokens=2000
+            temperature=0,
+            max_tokens=4096
         )
         
         # Setup parsers for structured outputs
@@ -112,34 +110,34 @@ class LangChainAIClient:
         self.test_generation_prompt = PromptTemplate(
             template="""You are an expert web testing engineer. Analyze the following website and generate comprehensive test scenarios.
 
-Website URL: {url}
-Status Code: {status_code}
-Response Time: {response_time}s
-Content Analysis:
-- Has Forms: {has_forms}
-- Has Buttons: {has_buttons}
-- Has Links: {has_links}
-- Has Images: {has_images}
+            Website URL: {url}
+            Status Code: {status_code}
+            Response Time: {response_time}s
+            Content Analysis:
+            - Has Forms: {has_forms}
+            - Has Buttons: {has_buttons}
+            - Has Links: {has_links}
+            - Has Images: {has_images}
 
-Content Preview:
-{content_preview}
+            Content Preview:
+            {content_preview}
 
-Generate 5-7 comprehensive test scenarios covering:
-1. Functionality tests (forms, buttons, navigation, user interactions)
-2. Performance tests (load time, responsiveness, resource optimization)
-3. Accessibility tests (alt text, keyboard navigation, ARIA labels, color contrast)
-4. Security tests (XSS prevention, form validation, HTTPS, security headers)
-5. Mobile responsiveness tests
-6. SEO basics (meta tags, structured data)
+            Generate 5-7 comprehensive test scenarios covering:
+            1. Functionality tests (forms, buttons, navigation, user interactions)
+            2. Performance tests (load time, responsiveness, resource optimization)
+            3. Accessibility tests (alt text, keyboard navigation, ARIA labels, color contrast)
+            4. Security tests (XSS prevention, form validation, HTTPS, security headers)
+            5. Mobile responsiveness tests
+            6. SEO basics (meta tags, structured data)
 
-For each test, provide:
-- test_name: Clear, descriptive name
-- test_type: One of [functionality, performance, accessibility, security, mobile, seo]
-- priority: high, medium, or low
-- steps: Detailed steps to execute the test
-- expected_outcome: What should happen if the test passes
+            For each test, provide:
+            - test_name: Clear, descriptive name
+            - test_type: One of [functionality, performance, accessibility, security, mobile, seo]
+            - priority: high, medium, or low
+            - steps: Detailed steps to execute the test
+            - expected_outcome: What should happen if the test passes
 
-{format_instructions}""",
+            {format_instructions}""",
             input_variables=["url", "status_code", "response_time", "has_forms", "has_buttons", 
                            "has_links", "has_images", "content_preview"],
             partial_variables={"format_instructions": self.test_suite_parser.get_format_instructions()}
@@ -148,32 +146,32 @@ For each test, provide:
         self.issue_analysis_prompt = PromptTemplate(
             template="""You are an expert web developer and QA engineer. Analyze the following failed test and provide detailed recommendations.
 
-Test Information:
-- Test Name: {test_name}
-- Test Type: {test_type}
-- URL: {url}
-- Execution Time: {execution_time}s
+            Test Information:
+            - Test Name: {test_name}
+            - Test Type: {test_type}
+            - URL: {url}
+            - Execution Time: {execution_time}s
 
-Issues Found:
-{issues}
+            Issues Found:
+            {issues}
 
-Test Details:
-{test_details}
+            Test Details:
+            {test_details}
 
-Provide a comprehensive analysis including:
-1. Severity assessment (critical/high/medium/low) based on impact to users and business
-2. Root cause analysis - what's causing this issue technically
-3. Detailed fix recommendations with specific code examples, configuration changes, or implementation steps
-4. Prevention strategy to avoid similar issues in the future
+            Provide a comprehensive analysis including:
+            1. Severity assessment (critical/high/medium/low) based on impact to users and business
+            2. Root cause analysis - what's causing this issue technically
+            3. Detailed fix recommendations with specific code examples, configuration changes, or implementation steps
+            4. Prevention strategy to avoid similar issues in the future
 
-Consider web standards, accessibility guidelines (WCAG), performance best practices, and security implications.
+            Consider web standards, accessibility guidelines (WCAG), performance best practices, and security implications.
 
-{format_instructions}""",
+            {format_instructions}""",
             input_variables=["test_name", "test_type", "url", "execution_time", "issues", "test_details"],
             partial_variables={"format_instructions": self.issue_analysis_parser.get_format_instructions()}
         )
     
-    async def generate_tests(self, url: str, analysis: Dict) -> TestSuite:
+    def generate_tests(self, url: str, analysis: Dict) -> TestSuite:
         """Generate test suite using structured output"""
         try:
             prompt = self.test_generation_prompt.format(
@@ -192,7 +190,7 @@ Consider web standards, accessibility guidelines (WCAG), performance best practi
                 HumanMessage(content=prompt)
             ]
             
-            response = await self.llm.ainvoke(messages)
+            response = self.llm.invoke(messages)
             return self.test_suite_parser.parse(response.content)
             
         except Exception as e:
@@ -208,7 +206,7 @@ Consider web standards, accessibility guidelines (WCAG), performance best practi
                 )
             ])
     
-    async def analyze_issue(self, test_result: 'TestResult') -> IssueAnalysis:
+    def analyze_issue(self, test_result: 'TestResult') -> IssueAnalysis:
         """Analyze test failure and provide recommendations"""
         try:
             prompt = self.issue_analysis_prompt.format(
@@ -225,7 +223,7 @@ Consider web standards, accessibility guidelines (WCAG), performance best practi
                 HumanMessage(content=prompt)
             ]
             
-            response = await self.llm.ainvoke(messages)
+            response = self.llm.invoke(messages)
             return self.issue_analysis_parser.parse(response.content)
             
         except Exception as e:
@@ -261,7 +259,7 @@ class WebTestGenerator:
     def __init__(self, ai_client):
         self.ai_client = ai_client
     
-    async def analyze_website(self, url: str) -> Dict:
+    def analyze_website(self, url: str) -> Dict:
         """Analyze website structure and generate test scenarios"""
         try:
             response = requests.get(url, timeout=10)
@@ -276,7 +274,7 @@ class WebTestGenerator:
                 'has_links': '<a href' in response.text.lower(),
                 'has_images': '<img' in response.text.lower(),
             }
-            
+
             # AI-powered analysis for test generation
             prompt = f"""
             Analyze this website URL: {url}
@@ -289,12 +287,47 @@ class WebTestGenerator:
             3. Accessibility tests (alt text, keyboard navigation)
             4. Security tests (basic XSS, form validation)
             5. Mobile responsiveness tests
-            
-            Return as JSON with test_name, test_type, priority, and steps.
+
+            Return as pure JSON format without any additional text with test_name, test_type, priority, and steps.
+            Ensure the tests cover all critical aspects of web application quality.
+            Example output format is inside the triple back ticks:
+                ```[
+                    {{
+                        "test_name": "Check form validation",
+                        "test_type": "functionality",
+                        "priority": "high",
+                        "steps": ["Navigate to the form", "Submit without filling fields", "Verify error messages"]
+                    }},
+                    ...
+                ]```
             """
+
+            ai_response = self.get_ai_response(prompt)
+            # print("AI Response:")
+            # print(ai_response)
             
-            ai_response = await self.get_ai_response(prompt)
-            analysis['suggested_tests'] = json.loads(ai_response)
+            # Parse the AI response and add to analysis
+            try:
+                # Use regex to extract JSON from markdown code blocks
+                import re
+                
+                # Pattern to match content between ```json and ``` or just ``` blocks
+                json_pattern = r'```(?:json)?\s*(.*?)\s*```'
+                match = re.search(json_pattern, ai_response, re.DOTALL)
+                
+                if match:
+                    json_content = match.group(1).strip()
+                else:
+                    # Fallback: try to find JSON array/object directly
+                    json_content = ai_response.strip()
+
+                # print(f"Extracted Test Scenarios JSON content: {json_content}")
+                analysis['suggested_tests'] = json.loads(json_content)
+                
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse AI response as JSON: {e}")
+                print(f"Raw AI response: {ai_response}")
+                analysis['suggested_tests'] = {"tests": []}
             
             return analysis
             
@@ -302,17 +335,18 @@ class WebTestGenerator:
             logger.error(f"Website analysis failed: {e}")
             return {'error': str(e)}
     
-    async def get_ai_response(self, prompt: str) -> str:
+    def get_ai_response(self, prompt: str) -> str:
         """Get AI response for test generation and analysis"""
-        # Placeholder for AI API call - replace with your preferred AI service
-        # Example using OpenAI API:
         try:
-            response = await self.ai_client.chat.completions.create(
-                model="gpt-4",
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=2000
-            )
-            return response.choices[0].message.content
+            # Use LangChain client for AI response
+            messages = [
+                SystemMessage(content="You are an expert web testing engineer specializing in comprehensive web application testing."),
+                HumanMessage(content=prompt)
+            ]
+            
+            # print(messages)
+            response = self.ai_client.llm.invoke(messages)
+            return response.content
         except Exception as e:
             logger.error(f"AI API call failed: {e}")
             return '{"tests": []}'
@@ -337,13 +371,13 @@ class WebTestExecutor:
         except Exception as e:
             logger.error(f"WebDriver setup failed: {e}")
     
-    async def run_test_suite(self, url: str, test_suite: TestSuite) -> List[TestResult]:
+    def run_test_suite(self, url: str, test_suite: TestSuite) -> List[TestResult]:
         """Execute all generated tests"""
         results = []
         
         for test in test_suite.tests:
             try:
-                result = await self.execute_single_test(url, test.dict())
+                result =  self.execute_single_test(url, test.model_dump())
                 results.append(result)
             except Exception as e:
                 logger.error(f"Test execution failed for {test.test_name}: {e}")
@@ -357,25 +391,25 @@ class WebTestExecutor:
         
         return results
     
-    async def execute_single_test(self, url: str, test: Dict) -> TestResult:
+    def execute_single_test(self, url: str, test: Dict) -> TestResult:
         """Execute a single test case"""
-        start_time = asyncio.get_event_loop().time()
+        start_time = datetime.now().timestamp()
         test_name = test.get('test_name', 'Unnamed Test')
         
         try:
             if test.get('test_type') == 'performance':
-                return await self.run_performance_test(url, test)
+                return  self.run_performance_test(url, test)
             elif test.get('test_type') == 'functionality':
-                return await self.run_functionality_test(url, test)
+                return  self.run_functionality_test(url, test)
             elif test.get('test_type') == 'accessibility':
-                return await self.run_accessibility_test(url, test)
+                return  self.run_accessibility_test(url, test)
             elif test.get('test_type') == 'security':
-                return await self.run_security_test(url, test)
+                return  self.run_security_test(url, test)
             else:
-                return await self.run_generic_test(url, test)
+                return  self.run_generic_test(url, test)
                 
         except Exception as e:
-            execution_time = asyncio.get_event_loop().time() - start_time
+            execution_time = datetime.now().timestamp() - start_time
             return TestResult(
                 test_name=test_name,
                 url=url,
@@ -384,9 +418,9 @@ class WebTestExecutor:
                 details={'error': str(e)}
             )
     
-    async def run_performance_test(self, url: str, test: Dict) -> TestResult:
+    def run_performance_test(self, url: str, test: Dict) -> TestResult:
         """Run performance-related tests"""
-        start_time = asyncio.get_event_loop().time()
+        start_time = datetime.now().timestamp()
         
         self.driver.get(url)
         
@@ -413,7 +447,7 @@ class WebTestExecutor:
         if large_resources:
             issues.append(f"Found {len(large_resources)} large resources (>1MB)")
         
-        execution_time = asyncio.get_event_loop().time() - start_time
+        execution_time = datetime.now().timestamp() - start_time
         status = 'pass' if not issues else 'fail'
         
         return TestResult(
@@ -430,15 +464,16 @@ class WebTestExecutor:
             }
         )
     
-    async def run_functionality_test(self, url: str, test: Dict) -> TestResult:
+    def run_functionality_test(self, url: str, test: Dict) -> TestResult:
         """Run functionality tests"""
-        start_time = asyncio.get_event_loop().time()
-        
+        start_time = datetime.now().timestamp()
+        logger.info(f"Running functionality test: {test['test_name']} on {url}")
         self.driver.get(url)
         issues = []
         
         # Test form functionality
         forms = self.driver.find_elements(By.TAG_NAME, 'form')
+        logger.info(f"Found {len(forms)} forms on the page")
         for i, form in enumerate(forms[:3]):  # Limit to first 3 forms
             try:
                 inputs = form.find_elements(By.TAG_NAME, 'input')
@@ -463,10 +498,10 @@ class WebTestExecutor:
         if broken_links:
             issues.append(f"Found {len(broken_links)} potentially broken links")
         
-        execution_time = asyncio.get_event_loop().time() - start_time
+        execution_time = datetime.now().timestamp() - start_time
         status = 'pass' if not issues else 'fail'
         
-        return TestResult(
+        result = TestResult(
             test_name=test['test_name'],
             url=url,
             status=status,
@@ -479,10 +514,33 @@ class WebTestExecutor:
                 'issues': issues
             }
         )
+        
+        # Take a screenshot if there are issues
+        if issues:
+            screenshot_path = f"./screenshots/{test['test_name'].replace(' ', '_')}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+            self.driver.save_screenshot(screenshot_path)
+            result.screenshot_path = screenshot_path
+        
+        logger.info(f"Functionality test completed: {asdict(result)}")
+        return result
+
+        # return TestResult(
+        #     test_name=test['test_name'],
+        #     url=url,
+        #     status=status,
+        #     execution_time=execution_time,
+        #     details={
+        #         'test_type': 'functionality',
+        #         'forms_found': len(forms),
+        #         'links_checked': min(10, len(links)),
+        #         'broken_links': len(broken_links),
+        #         'issues': issues
+        #     }
+        # )
     
-    async def run_accessibility_test(self, url: str, test: Dict) -> TestResult:
+    def run_accessibility_test(self, url: str, test: Dict) -> TestResult:
         """Run accessibility tests"""
-        start_time = asyncio.get_event_loop().time()
+        start_time = datetime.now().timestamp()
         
         self.driver.get(url)
         issues = []
@@ -507,7 +565,7 @@ class WebTestExecutor:
         if unlabeled_inputs:
             issues.append(f"{len(unlabeled_inputs)} form inputs missing labels")
         
-        execution_time = asyncio.get_event_loop().time() - start_time
+        execution_time = datetime.now().timestamp() - start_time
         status = 'pass' if not issues else 'fail'
         
         return TestResult(
@@ -524,9 +582,9 @@ class WebTestExecutor:
             }
         )
     
-    async def run_security_test(self, url: str, test: Dict) -> TestResult:
+    def run_security_test(self, url: str, test: Dict) -> TestResult:
         """Run basic security tests"""
-        start_time = asyncio.get_event_loop().time()
+        start_time = datetime.now().timestamp()
         
         response = requests.get(url)
         issues = []
@@ -549,7 +607,7 @@ class WebTestExecutor:
         if not url.startswith('https://'):
             issues.append("Website not using HTTPS")
         
-        execution_time = asyncio.get_event_loop().time() - start_time
+        execution_time = datetime.now().timestamp() - start_time
         status = 'pass' if not issues else 'fail'
         
         return TestResult(
@@ -565,9 +623,9 @@ class WebTestExecutor:
             }
         )
     
-    async def run_generic_test(self, url: str, test: Dict) -> TestResult:
+    def run_generic_test(self, url: str, test: Dict) -> TestResult:
         """Run generic tests"""
-        start_time = asyncio.get_event_loop().time()
+        start_time = datetime.now().timestamp()
         
         self.driver.get(url)
         
@@ -581,7 +639,7 @@ class WebTestExecutor:
         if current_url != url:
             issues.append(f"URL redirect detected: {url} -> {current_url}")
         
-        execution_time = asyncio.get_event_loop().time() - start_time
+        execution_time = datetime.now().timestamp() - start_time
         status = 'pass' if not issues else 'fail'
         
         return TestResult(
@@ -608,26 +666,26 @@ class IssueAnalyzer:
     def __init__(self, langchain_client: LangChainAIClient):
         self.langchain_client = langchain_client
     
-    async def analyze_results(self, results: List[TestResult]) -> List[Issue]:
+    def analyze_results(self, results: List[TestResult]) -> List[Issue]:
         """Analyze test results and identify issues"""
         issues = []
         
         for result in results:
             if result.status in ['fail', 'error']:
-                issue = await self.create_issue_from_result(result)
+                issue =  self.create_issue_from_result(result)
                 if issue:
                     issues.append(issue)
         
         return issues
     
-    async def create_issue_from_result(self, result: TestResult) -> Optional[Issue]:
+    def create_issue_from_result(self, result: TestResult) -> Optional[Issue]:
         """Create an issue object from a failed test result"""
         if not result.details.get('issues'):
             return None
         
         try:
             # Use LangChain for structured analysis
-            analysis = await self.langchain_client.analyze_issue(result)
+            analysis =  self.langchain_client.analyze_issue(result)
             
             return Issue(
                 type=result.details.get('test_type', 'unknown'),
@@ -665,45 +723,55 @@ class AIWebTestingAgent:
             api_version=api_version,
             deployment_name=deployment_name
         )
-        
+        # self.authenticator = Authenticate(self.langchain_client)
         self.test_generator = WebTestGenerator(self.langchain_client)
         self.test_executor = WebTestExecutor()
         self.issue_analyzer = IssueAnalyzer(self.langchain_client)
     
-    async def test_website(self, url: str) -> Dict:
+    def test_website(self, url: str) -> Dict:
         """Complete testing workflow"""
         logger.info(f"Starting comprehensive test of {url}")
         
         try:
+            # # Step 0 Authenticate to the page
+            # logger.info("Authenticationg website...")
+            # self.authenticator(url,"qa@cashrewards.com", "Passw0rd001!")
+
             # Step 1: Analyze website and generate tests
             logger.info("Analyzing website...")
-            analysis = await self.test_generator.analyze_website(url)
-            
+            analysis = self.test_generator.analyze_website(url)
+            print("Analysis result:")
+            print(analysis)
+
             if 'error' in analysis:
                 return {'error': analysis['error']}
             
-            test_suite = analysis.get('suggested_tests')
-            if not test_suite or not test_suite.get('tests'):
-                return {'error': 'No tests could be generated'}
-            
-            # Convert to TestSuite object if needed
-            if isinstance(test_suite, dict):
-                test_suite = TestSuite(**test_suite)
+            # analysis = read_json_file_as_json_object("analysis-1.json")
+            # logger.info(f"Website analysis completed: {analysis}")
+
+            # Step 2: Use LangChain to generate structured test suite
+            logger.info("Generating structured test suite with LangChain...")
+            test_suite = self.langchain_client.generate_tests(url, analysis)
             
             logger.info(f"Generated {len(test_suite.tests)} tests")
+            # print("Test suite:")
+            # print(json.dumps(test_suite.dict(), indent=2, default=str))
+
             
-            # Step 2: Execute tests
+            # Step 3: Execute tests
             logger.info("Executing tests...")
-            results = await self.test_executor.run_test_suite(url, test_suite)
+            results = self.test_executor.run_test_suite(url, test_suite)
             
-            # Step 3: Analyze results and generate solutions
+            # Step 4: Analyze results and generate solutions
             logger.info("Analyzing results...")
-            issues = await self.issue_analyzer.analyze_results(results)
+            issues = self.issue_analyzer.analyze_results(results)
             
-            # Step 4: Generate comprehensive report
+            print(f"Issues found: {issues}")
+            # Step 5: Generate comprehensive report
             report = self.generate_report(url, analysis, results, issues)
             
-            logger.info(f"Testing completed. Found {len(issues)} issues")
+            # logger.info(f"Testing completed. Found {len(issues)} issues")
+            # report = {}
             return report
             
         except Exception as e:
@@ -764,16 +832,20 @@ class AIWebTestingAgent:
         
         return recommendations
 
-# Example usage
-async def main():
-    # Initialize the agent with your AI API key
-    agent = AIWebTestingAgent(ai_api_key="your-openai-api-key")
-    
-    # Test a website
-    result = await agent.test_website("https://example.com")
-    
-    # Print results
-    print(json.dumps(result, indent=2))
+class Authenticate:
+    """Authenticate to the website if that is required"""
+    def __init__(self, ai_client):
+        self.ai_client = ai_client
+
+    # def authenticate(self, url: str, username: str, password: str) -> bool:
+    #     """Authenticate to the website"""
+    #     try:
+    #         # self.ai_client.authenticate(url, username, password)
+    #         return True
+    #     except Exception as e:
+    #         logger.error(f"Authentication failed: {e}")
+    #         return False
+
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
