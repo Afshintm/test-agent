@@ -1,0 +1,151 @@
+{
+    "url": "https://www.uat.aws.cashrewards.com.au/Shop",
+    "login_url": "https://www.uat.aws.cashrewards.com.au/account/login",
+    "analysis": {
+        "status_code": 200,
+        "response_time": 0.225678,
+        "content_length": 93004,
+        "has_forms": False,
+        "has_buttons": False,
+        "has_links": False,
+        "has_images": False
+    },
+    "analysis_result": {
+        "url": "https://www.uat.aws.cashrewards.com.au/Shop",
+        "status": 200,
+        "content": {
+            "doctype": "html",
+            "language": "en",
+            "head": {
+                "base": {
+                    "href": "/"
+                },
+                "meta": [
+                    {
+                        "charset": "utf-8"
+                    },
+                    {
+                        "name": "viewport",
+                        "content": "width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=0, shrink-to-fit=no"
+                    },
+                    {
+                        "name": "apple-itunes-app",
+                        "content": "app-id=1435807627"
+                    },
+                    {
+                        "property": "og:image",
+                        "content": "https://cdn.cashrewards.com/images/Cashrewards_Purple.png"
+                    },
+                    {
+                        "property": "og:type",
+                        "content": "product"
+                    },
+                    {
+                        "property": "og:url",
+                        "content": "https://www.uat.aws.cashrewards.com.au/Shop"
+                    },
+                    {
+                        "property": "og:site_name",
+                        "content": "Cashrewards"
+                    },
+                    {
+                        "property": "og:title",
+                        "content": "Online cashback offers & deals 2025 | Cashrewards"
+                    },
+                    {
+                        "property": "og:description",
+                        "content": "Australia best online cashback offers, deals, vouchers & promo codes from over 1,200 retailers & start saving today. Why wouldn't you?"
+                    }
+                ],
+                "title": "Online cashback offers & deals 2025 | Cashrewards",
+                "links": [
+                    {
+                        "rel": "icon",
+                        "type": "image/x-icon",
+                        "href": "assets/favicon/favicon.ico"
+                    },
+                    {
+                        "rel": "apple-touch-icon",
+                        "sizes": "180x180",
+                        "href": "assets/favicon/apple-touch-icon.png"
+                    },
+                    {
+                        "rel": "icon",
+                        "type": "image/png",
+                        "sizes": "32x32",
+                        "href": "assets/favicon/favicon-32x32.png"
+                    },
+                    {
+                        "rel": "icon",
+                        "type": "image/png",
+                        "sizes": "16x16",
+                        "href": "assets/favicon/favicon-16x16.png"
+                    },
+                    {
+                        "rel": "stylesheet",
+                        "href": "https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600,700,900&display=swap"
+                    },
+                    {
+                        "rel": "canonical",
+                        "href": "https://www.uat.aws.cashrewards.com.au/shop",
+                        "id": "canonical"
+                    },
+                    {
+                        "rel": "manifest",
+                        "crossorigin": "use-credentials",
+                        "href": "/manifest-staging.json"
+                    }
+                ],
+                "scripts": [
+                    {
+                        "type": "module",
+                        "src": "/cr-global-header/cr-global-header.bundled.js"
+                    },
+                    {
+                        "type": "module",
+                        "src": "/cr-global-footer/cr-global-footer.bundled.js"
+                    },
+                    {
+                        "src": "https://cdn.optimizely.com/js/22882550306.js"
+                    }
+                ]
+            },
+            "ui_components": {
+                "global_header": {
+                    "script": "/cr-global-header/cr-global-header.bundled.js",
+                    "behavior": "Provides the global navigation and branding for the site."
+                },
+                "global_footer": {
+                    "script": "/cr-global-footer/cr-global-footer.bundled.js",
+                    "behavior": "Provides the global footer with site links and information."
+                },
+                "optimizely": {
+                    "script": "https://cdn.optimizely.com/js/22882550306.js",
+                    "behavior": "Used for A/B testing and optimizing user experience."
+                },
+                "fonts": {
+                    "link": "https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600,700,900&display=swap",
+                    "behavior": "Loads the Montserrat font family for consistent typography."
+                },
+                "favicon": {
+                    "icons": [
+                        "assets/favicon/favicon.ico",
+                        "assets/favicon/apple-touch-icon.png",
+                        "assets/favicon/favicon-32x32.png",
+                        "assets/favicon/favicon-16x16.png"
+                    ],
+                    "behavior": "Provides the site icon for browser tabs and bookmarks."
+                }
+            }
+        }
+    },
+    "test_execution_result": "",
+    "response": "",
+    "precision_score": 0.0,
+    "groundedness_score": 0.0,
+    "groundedness_loop_count": 0,
+    "precision_loop_count": 0,
+    "groundedness_check": False,
+    "loop_max_iter": 5,
+    "query": "\n    @RegressionTests @ShopOffersFeature\n    Feature: Shop\n        Test Automation for Shop\n\n    @ShopOffersLoggedin\n    Scenario: Logged in user can access stores and offers via Shop page\n        Given I am on the login page\n        When I log in with a newly created user account\n        Then I should be on the shop page\n        When I click on merchant tile button\n        When I click on Shop now\n        Then I validate the merchant page redirect occurred\n    "
+}

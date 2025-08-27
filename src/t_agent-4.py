@@ -343,6 +343,7 @@ def main():
         login_url="https://www.uat.aws.cashrewards.com.au/account/login",
         analysis={},
         analysis_result="",
+        test_execution_result="",
         response="",
         precision_score=0.0,
         groundedness_score=0.0,
@@ -351,6 +352,20 @@ def main():
         groundedness_check=False,
         loop_max_iter=5
     )
+    agent_state['query'] ="""
+    @RegressionTests @ShopOffersFeature
+    Feature: Shop
+        Test Automation for Shop
+
+    @ShopOffersLoggedin
+    Scenario: Logged in user can access stores and offers via Shop page
+        Given I am on the login page
+        When I log in with a newly created user account
+        Then I should be on the shop page
+        When I click on merchant tile button
+        When I click on Shop now
+        Then I validate the merchant page redirect occurred
+    """
 
     agent_state = analyze_website(agent_state)
 
@@ -359,8 +374,6 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
 
 # class JavaScriptExtractor:
 #     def __init__(self):
