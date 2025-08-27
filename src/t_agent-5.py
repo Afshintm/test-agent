@@ -107,7 +107,7 @@ def regex_pattern_cleaner(response:str, pattern:str):
         import re
         
         # Pattern to match content between ```json and ``` or just ``` blocks
-        pattern = r'```(?:json)?\s*(.*?)\s*```'
+        # pattern = r'```(?:json)?\s*(.*?)\s*```'
         match = re.search(pattern, response, re.DOTALL)
 
         if match:
