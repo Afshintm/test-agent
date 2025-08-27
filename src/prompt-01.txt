@@ -1,0 +1,415 @@
+I have the following BDD test scenario:
+
+  @RegressionTests @ShopOffersFeature
+Feature: Shop
+    Test Automation for Shop
+
+  @ShopOffersLoggedin
+  Scenario: Logged in user can access stores and offers via Shop page
+    Given I am on the login page
+    When I log in with a newly created user account
+    Then I should be on the shop page
+    When I click on merchant tile button
+    When I click on Shop now
+    Then I validate the merchant page redirect occurred
+    
+
+for which I have the following code using WebDriverIO and cucumber-framework
+
+page.js:
+export default class Page {
+
+  async open(path) {
+
+    await browser.maximizeWindow();
+  
+    const cookiesArray = SharedVariables.get(SharedVariables.COOKIES);
+    if (cookiesArray && cookiesArray.length > 0) {
+      // Set cookies and clean up
+      try {
+        await browser.url(path);
+        await browser.setCookies(cookiesArray);
+        SharedVariables.set(SharedVariables.COOKIES, undefined);
+      } 
+      catch (error) {
+        Reporter.logStr('Exception while setting cookies', JSON.stringify(error));
+      }
+    }
+  
+    // Always navigate to the specified URL
+    return browser.url(path);
+  }
+
+  async openAndWaitTillLoaded(path) {
+    await this.open(path);
+
+    return this.waitForPageLoad(120000);
+  }
+
+  async openInNewTabAndWaitTillLoaded(path) {
+    await browser.newWindow(path);
+
+    return this.waitForPageLoad(120000);
+  }
+
+  async waitForPageLoad(timeout = 30000) {
+
+    await browser.waitUntil(async () => {
+      return (await browser.execute(() => document.readyState === "complete"));
+    }, {
+      timeout: timeout,
+      timeoutMsg: `Page did not load successfully after ${timeout / 1000} seconds with Url ${await browser.getUrl()}`,
+    });
+  }
+
+  async waitForUrlAndExpectToMatch( expectedUrl, urlMatchOptions = {/*timeout, partialMatch*/} ) {
+
+    const {
+      timeout = 60000, 
+      partialMatch = false
+    } = urlMatchOptions;
+
+    // normalise expectedUrl to be lower-cased and have baseUrl in the beginning 
+    expectedUrl = expectedUrl.toLowerCase();
+    const baseUrl = browser.options.baseUrl;
+    if(!expectedUrl.startsWith( baseUrl.toLowerCase() )) {
+      expectedUrl = baseUrl.toLowerCase() + expectedUrl;
+    }
+
+    try {
+      await browser.waitUntil(async () => {
+          const currentUrl = await browser.getUrl();
+
+          const res = partialMatch ? 
+            (currentUrl.toLowerCase().includes(expectedUrl)) :      // partial case-insensitive match
+            currentUrl.toLowerCase() === expectedUrl;               // exact case-insensitive match
+
+          return res;
+        },
+        {
+          timeout: timeout,
+          timeoutMsg: 'WaitUntilTimeoutError' //`Current URL did not match ${expectedUrl} after ${timeout / 1000} seconds`
+        });
+    }
+    catch (error) {
+      if (error.message === 'WaitUntilTimeoutError') {
+        const currentUrl = await browser.getUrl();
+        chai.expect(currentUrl).to.equal(expectedUrl, `Current URL ${currentUrl} did not match ${expectedUrl} after ${timeout / 1000} seconds`);
+      }
+      else {
+        throw error;  //propagate other errors
+      }
+    }
+  }
+
+ async verifyUrl(expectedUrl, urlMatchOptions = {partialMatch: true} ) {
+    await this.waitForUrlAndExpectToMatch(expectedUrl, urlMatchOptions);
+ }
+
+  async saveBrowserLogs() {
+    const browserLogs = await browser.getLogs('browser');
+    Reporter.logAttachment('Browser Logs as JSON', browserLogs, 'application/json');
+  }
+
+   async saveBrowserCookies() {
+    const browserCookies = await browser.getAllCookies();
+    Reporter.logAttachment('Browser Cookies as JSON', browserCookies, 'application/json');
+  }
+}
+
+shop.page.js:
+
+import Page from './page.js';
+const URL = '/shop';
+
+class ShopPage extends Page {
+
+
+  get SignOut() {
+    return $("//a[contains(text(),'Sign out')]");
+  }
+
+  get featuredOffers() {
+    // WORKAROUND - exclude offers that contain "eonx" to avoid eGift Cards
+    return $('h4=Offers you won\'t want to miss').parentElement().parentElement().$('a[href^="/store"]:not([href^="/store/eonx"]):not([href^="/store/a-ec"])');
+  }
+
+  get BoostedCashback() {
+    // WORKAROUND - exclude offers that contain "eonx" to avoid eGift Cards
+    return $('//h4[text()="Boosted cashback"]/parent::*/following-sibling::*//a[not(.//img[contains(@src, "eonx") or contains(@src,"a-ec")])]');
+  }
+
+  async getPopularStores(tileName) {
+    if (tileName) {
+      return $(`//h4[text()="Popular stores"]/parent::*/following-sibling::*//a[not(.//img[contains(@src, "eonx")])]//span[text()="${tileName}"]`);
+    } else {
+      return $('//h4[text()="Popular stores"]/parent::*/following-sibling::*//a[not(.//img[contains(@src, "eonx") or contains(@src,"a-ec")])]');
+    }
+  }
+
+  get InStore() {
+    return $('//h4[text()="In-store"]/parent::*/following-sibling::*//a[not(.//img[contains(@src, "eonx") or contains(@src,"a-ec")])]');
+  }
+  get TrendingStores() {
+    return $('//h4[text()="Trending stores"]/parent::*/following-sibling::*//a[not(.//img[contains(@src, "eonx") or contains(@src,"a-ec")])]');
+  }
+
+  get modal() {
+    return $('.modal');
+  }
+
+  get closeModalBtn() {
+    return $('.modal__cross-web svg');
+  }
+
+  async faveIcon(carousel) {
+    if (carousel == "popular-stores-carousel") {
+      return $(`//div[@data-test-id="${carousel}"]//div[@data-test-id="store-card-content"]//button`);
+    } else if (carousel == "featured-offers-carousel" || carousel == "boosted-offers-carousel") {
+      return $(`//div[@data-test-id="${carousel}"]//a[not(contains(@href, "adzerk"))]//div[@data-test-id="offer-card-content"]//button`);
+    } else {
+      return $(`//div[@data-test-id="${carousel}"]//div[@data-test-id="offer-card-content"]//button`);
+    }
+  }
+
+  async getFaveIconAttribute(carousel, attribute) {
+    return (await this.faveIcon(carousel)).getAttribute(attribute);
+  }
+
+  async handleOccasionalModal() {
+    if (await this.modal.isDisplayed()) {
+      await this.closeModalBtn.click();
+    }
+  }
+  /**
+ * Prepares an element for clicking by ensuring it exists, scrolling it into view,
+ * waiting for it to be clickable, and then performing a click action.
+ *
+ * @param {Element} element - The element to be prepared and clicked.
+ */
+  async prepareForClickingAndClick(element) {
+    await element.waitForExist({ timeout: 5000 });
+    await element.scrollIntoView({ block: "center", inline: "center" });
+    await element.waitForClickable({ timeout: 5000 });
+    await element.click();
+  }
+
+  async clickOnFavouriteIcon(carousel) {
+    await this.prepareForClickingAndClick(await this.faveIcon(carousel));
+  }
+
+  /**
+   * @description: This function clicks on first merchant tile of featured offers carousel on the shop page
+   */
+  async clickOnFeaturedOffers() {
+    await this.prepareForClickingAndClick(this.featuredOffers);
+  }
+
+  /**
+   * @description: This function clicks on first merchant tile of boosted cashback carousel on the shop page
+   */
+  async ClickBoostedCashback() {
+    await this.prepareForClickingAndClick(this.BoostedCashback);
+  }
+
+  /**
+   * @description: This function clicks on first merchant tile of popular stores carousel on the shop page
+   */
+  async ClickPopularStores(tileName) {
+    const element = await this.getPopularStores(tileName);
+    await element.waitForClickable();
+    await element.click();
+  }
+
+  /**
+   * @description: This function clicks on first merchant tile of in-store carousel on the shop page
+   */
+  async ClickInStore() {
+    await this.prepareForClickingAndClick(this.InStore);
+  }
+
+  /**
+   * @description: This function clicks on first merchant tile of trending stores carousel on the shop page
+   */
+  async ClickTrendingStores() {
+    await this.prepareForClickingAndClick(this.TrendingStores);
+  }
+
+  get btnShopNow() {
+    return $('#btn-shop-now');
+  }
+
+  //this should be in the header page
+  get clickHistory() {
+    return $('a=Click history');
+  }
+
+  get mobileOnlyStoreText() {
+    return $('[data-test-id="store-unavailable-info"]');
+  }
+
+  get buyNow() {
+    return $('[data-cy="add-to-cart"]');
+  }
+
+  get sidePanelChevron() {
+    return $('[data-icon="/icons/base/chevron.svg"]');
+  }
+
+  get eWalletFrame() {
+    return $("#eonx-ewallet-frame iframe");
+  }
+
+  get enterAmountInputText() {
+    return $('[data-cy="input"]');
+  }
+
+  get paymentOption() {
+    return $("#app .flex.grow.text-center h2");
+  }
+
+  get selectOrAddPaymentMethod() {
+    return $("#app .flex.h-12.shrink span");
+  }
+
+  get selectPaymentMethod() {
+    return $$("#app .flex.relative.flex")[0]; //Use the first credit/debit card to purchase a gift card
+  }
+
+  get selectPaymentMethodHeader() {
+    return $("#app .flex.grow.flex-col h2");
+  }
+
+  get paymentSummaryHeader() {
+    return $("#app .flex.grow.flex-col h2");
+  }
+
+  get doPay() {
+    return $$("#app .base-button__label")[1];
+  }
+  get enterCVVLabel() {
+    return $("#app .popup-layout.flex-1 h2");
+  }
+  get enterCVV() {
+    return $('#app [data-cy="input"]');
+  }
+
+  get confirmCVV() {
+    return $("#app .fixed button .base-button__label");
+  }
+
+  get getConfirmationHeader() {
+    return $("#app .flex.grow h2");
+  }
+
+  get confirmationDone() {
+    return $('//*[contains(text(), "Done")]');
+  }
+
+  get eWalletCloseButton() {
+    return $('[data-icon="/icons/base/close.svg"]');
+  }
+
+  get heroBanner() {
+    return $('div[data-test-id="hero-banner"]');
+  }
+
+  get secondaryBanner() {
+    return $('div[data-test-id="secondary-banner"]');
+  }
+
+  get giftCardSection() {
+    return $('div[data-test-id="giftcard-stores-carousel"]');
+  }
+
+  get getInspiredSection() {
+    return $('[data-test-id="featured-articles-carousel"]');
+  }
+
+  get circularLoader() {
+    return $('svg.circular-loader');
+  }
+
+  /**
+   * @description: This function clicks on the shop now button of selected merchant page
+   *
+   */
+  async clickOnShopNow() {
+    await this.btnShopNow.scrollIntoView({ block: "center", inline: "nearest" });
+    await this.btnShopNow.click();
+  }
+
+  async verifyUrl() {
+    return super.verifyUrl(URL);
+  }
+
+  async open() {
+    return super.open(URL);
+  }
+
+  async openAndWaitTillLoaded() {
+    return super.openAndWaitTillLoaded(URL);
+  }
+
+  
+  get listOfHeroBanner(){
+    return $$("//*[@class='splide__list']/li//img[contains(@alt,'banner')]")
+  }
+
+  get featuredOfferImageList(){
+    return $$("//*[@data-test-id='featured-offers-carousel']//img[@data-test-id='offer-card-image']")
+  }
+  get secondaryBannerImageList(){
+    return $$("//*[@data-test-id='secondary-banner']//*[@class='splide__list']//img[contains(@alt,'banner')]")
+  }
+
+  get stickBanner(){
+    return $("//standalone-stickybanner");
+  }
+
+  async compareAdsImageUrl(image) {
+    const regex = /^https:\/\/circuit\.uat\.aws\.cashrewards\.com\.au\/Advertisers\/.*/;
+    return regex.test(image);
+  }
+
+  async compareStickBannerAdsImage(image){
+    const regex = /^https:\/\/circuit\.uat\.aws\.cashrewards\.com\.au\/circuitImpression\.gif\?.*/;
+    return regex.test(image);
+  }
+
+}
+
+export default new ShopPage();
+
+
+
+
+import { Given, Then, When } from '@wdio/cucumber-framework';
+import ShopPage from '../pageobjects/shop.page.js';
+import Header from '../pageobjects/header.page.js';
+import Footer from '../pageobjects/footer.page.js'
+import { SharedVariables, VariableKeys } from '../tools/shared-variables.js';
+import { bulkTryCatchIsDisplayed } from '../tools/bulk-try-catch-isdisplayed.js';
+import screenshoter from '../tools/screenshoter.js';
+
+const carouselTitle = {
+    "Featured Offers": "featured-offers-carousel",
+    "Personalised Offers": "personalised-stores-carousel",
+    "Boosted Offers": "boosted-offers-carousel",
+    "Gift Cards Offers": "giftcard-stores-carousel",
+    "Popular Stores": "popular-stores-carousel",
+    "Trending Stores": "trending-stores-carousel",
+}
+
+Then(/^I validate the merchant page redirect occurred$/, async () => {
+    const redirectUrl = '/go/';
+    let url = await browser.getUrl();
+    await ShopPage.circularLoader.waitForDisplayed({ timeout: 18000 });
+    await browser.waitUntil(async () => {
+        url = await browser.getUrl();
+        return url.includes(redirectUrl);
+    }, { timeoutMsg: `URL: ${await browser.getUrl()} never matched ${redirectUrl}` });
+    chai.expect(url).to.contain(redirectUrl);
+    await browser.closeWindow();
+    await browser.switchWindow('cashrewards');
+});

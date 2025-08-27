@@ -1,0 +1,58 @@
+{
+  "tests": [
+    {
+      "test_name": "Verify Access to Shop Page",
+      "test_type": "functionality",
+      "priority": "high",
+      "steps": [
+        "Attempt to access the URL: https://www.uat.aws.cashrewards.com.au/Shop",
+        "Check the HTTP status code returned by the server"
+      ],
+      "expected_outcome": "The page should load successfully with a status code of 200, indicating that the user has access to the page."
+    },
+    {
+      "test_name": "Page Load Performance Test",
+      "test_type": "performance",
+      "priority": "medium",
+      "steps": [
+        "Access the URL: https://www.uat.aws.cashrewards.com.au/Shop",
+        "Measure the time taken for the page to load completely",
+        "Check for any resources that take an unusually long time to load"
+      ],
+      "expected_outcome": "The page should load within 2 seconds, and all resources should load efficiently without any delays."
+    },
+    {
+      "test_name": "Check for Security Headers",
+      "test_type": "security",
+      "priority": "high",
+      "steps": [
+        "Access the URL: https://www.uat.aws.cashrewards.com.au/Shop",
+        "Inspect the HTTP response headers",
+        "Verify the presence of security headers such as Content-Security-Policy, X-Content-Type-Options, X-Frame-Options, and Strict-Transport-Security"
+      ],
+      "expected_outcome": "All necessary security headers should be present to ensure the security of the web application."
+    },
+    {
+      "test_name": "Mobile Responsiveness Test",
+      "test_type": "mobile",
+      "priority": "medium",
+      "steps": [
+        "Access the URL: https://www.uat.aws.cashrewards.com.au/Shop on a mobile device",
+        "Check if the layout adjusts correctly to different screen sizes",
+        "Verify that all elements are accessible and usable on a mobile device"
+      ],
+      "expected_outcome": "The website should be fully responsive, with all elements properly displayed and functional on mobile devices."
+    },
+    {
+      "test_name": "SEO Meta Tags Verification",
+      "test_type": "seo",
+      "priority": "low",
+      "steps": [
+        "Access the URL: https://www.uat.aws.cashrewards.com.au/Shop",
+        "Inspect the page source for the presence of meta tags such as title, description, and keywords",
+        "Verify that these tags are correctly populated and relevant to the page content"
+      ],
+      "expected_outcome": "The page should contain relevant and correctly populated meta tags to enhance SEO."
+    }
+  ]
+}

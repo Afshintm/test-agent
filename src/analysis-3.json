@@ -1,0 +1,25 @@
+{
+    "status_code": 200,
+    "response_time": 0.096321,
+    "content_length": 19512,
+    "has_forms": false,
+    "has_buttons": false,
+    "has_links": false,
+    "has_images": false,
+    "suggested_tests": [
+      {
+        "test_name": "Verify navigation from login to shop page",
+        "test_type": "functionality",
+        "priority": "high",
+        "steps": [
+          "Go to the Login page",
+          "Log in with the provided username and password",
+          "Ensure the user is redirected to the Shop page",
+          "Click on the merchant tile button",
+          "Click on Shop now",
+          "Validate the merchant page redirect occurred"
+        ]
+      }
+    ]
+}
+  
