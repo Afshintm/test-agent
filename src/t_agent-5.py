@@ -54,10 +54,19 @@ def read_js_file_as_string(js_file):
   with open(js_file, 'r') as f:
     return f.read()
 
+def write_js_file(filename, content):
+    """Writes content to a JavaScript file."""
+    with open(filename, 'w') as f:
+        f.write(content)
+
 def write_json_file(filename, jsonObject):
     """Writes a JSON object to a file."""
     with open(filename, 'w') as f:
         json.dump(jsonObject, f, indent=2)
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 
 def retrieve_secrets(secret_name):
@@ -86,7 +95,7 @@ llm = AzureChatOpenAI(
         )
 
 class AgentState(TypedDict):
-    query: str  # The current user query
+    query: str  # BDD Testb Scenario
     url: str  # The current url to be tested
     login_url: Optional[str]  # The login URL if authentication is required
     analysis: Dict  # The analysis of the website in Dictionary format
@@ -159,9 +168,9 @@ def analyze_website(state: Dict) -> Dict:
         chain = analysis_prompt | llm | StrOutputParser()
         initial_analysis_result = chain.invoke({"url": url, "status_code": response.status_code, "content_preview": response.text[:2000]})
         analysis_result = regex_pattern_cleaner(initial_analysis_result, r'```(?:json)?\s*(.*?)\s*```')
-        print("analysis:\n", analysis)
+        # print("analysis:\n", analysis)
         state["analysis"] = analysis
-        print("analysis_result:\n", analysis_result)
+        # print("analysis_result:\n", analysis_result)
         state["analysis_result"] = analysis_result
 
         return state
@@ -172,23 +181,118 @@ def analyze_website(state: Dict) -> Dict:
 
 def execute_tests(state: Dict) -> Dict:
     """
-    Executes the tests based on the analysis results.
+    Executes BDD the tests based on the analysis results.
 
     Args:
-        state (Dict): The current state of the workflow, containing the analysis results.
+        state (Dict): The current state of the workflow, containing the analysis results and BDD scenarios as query.
 
     Returns:
         Dict: The updated state with the test execution results.
     """
     try:
-        # Simulate test execution
-        test_execution_result = f"Executed tests for {state['url']} with analysis: {state['analysis_result']}"
-        print("test_execution_result:\n", test_execution_result)
+        url = state['url']
+        analysis_result = state['analysis_result']
+        bdd_scenario = state['query']
+        js_test_code = find_js_code_for_test_scenario('js/step-definitions/js-combined-no-comments.js', bdd_scenario)
+
+        test_execution_result = use_langchain_WebdriverIO_engine_to_the_test(js_test_code, analysis_result)
         state["test_execution_result"] = test_execution_result
         return state
     except Exception as e:
         logger.error(f"execute_tests failed: {e}")
         return state
+
+def find_js_code_for_test_scenario(js_file_path: str, bdd_scenario: str) -> Dict:
+    """
+    Uses LLM to find relevant JavaScript code for the BDD test scenario.
+    
+    Args:
+        js_file_path: Path to the JavaScript file containing test code
+        bdd_scenario: BDD scenario text
+    
+    Returns:
+        Dict containing relevant JavaScript code blocks
+    """
+    try:
+        # Read the JavaScript file
+        # js_content = read_js_file_as_string(js_file_path)
+        # write_js_file("js_content.js", js_content[:50000])  # Save a snippet for reference
+
+        js_content = read_js_file_as_string('js/step-definitions/js-combined-no-comments.js')
+        write_js_file("js_content.js", js_content[:50000])  # Save a snippet for reference
+
+
+        # Create a prompt for the LLM to analyze and extract relevant code
+        system_message = """
+        You are an expert test automation engineer specializing in WebDriverIO and Cucumber BDD tests.
+        Your task is to analyze JavaScript test code and extract the most relevant code blocks for a given BDD scenario.
+        
+        Focus on:
+        1. Step definitions that match the Given/When/Then statements
+        2. Page object methods that relate to the scenario actions
+        3. Helper functions that support the test scenario
+        4. Selectors and element interactions mentioned in the scenario
+
+        Return the result as a JSON object with the following structure in triple back ticks:
+        ```
+        {{
+            "relevant_step_definitions": [
+                {{
+                    "step_type": "Given|When|Then",
+                    "step_text": "step description",
+                    "code": "JavaScript code for this step",
+                    "relevance_score": 1-10
+                }}
+            ],
+            "relevant_page_methods": [
+                {{
+                    "method_name": "method name",
+                    "class_name": "page class name",
+                    "code": "method code",
+                    "relevance_score": 1-10
+                }}
+            ],
+            "relevant_selectors": [
+                {{
+                    "selector_name": "selector name",
+                    "selector_value": "CSS/XPath selector",
+                    "usage_context": "where it's used"
+                }}
+            ],
+            "execution_order": [
+                "ordered list of code blocks to execute"
+            ]
+        }}
+        ```
+        """
+        
+        user_message = """
+        Please analyze the following JavaScript test code and extract the most relevant parts for this BDD scenario:
+        
+        BDD Scenario:
+        {bdd_scenario}
+        
+        JavaScript Code:
+        ```
+        {js_context}
+        ```
+        Extract and organize the relevant code blocks that would be needed to execute this BDD scenario.
+        """
+        analysis_prompt = ChatPromptTemplate.from_messages([
+            ("system", system_message),
+            ("user", user_message)
+        ])
+
+        chain = analysis_prompt | llm | StrOutputParser()
+        llm_response = chain.invoke({"bdd_scenario": bdd_scenario, "js_context": js_content[:50000]})
+        print("LLM Response for JS code extraction:\n", llm_response)
+
+        return "No code"
+        
+    except Exception as e:
+        logger.error(f"find_js_code_for_test_scenario failed: {e}")
+        return {"error": str(e), "relevant_step_definitions": [], "relevant_page_methods": []}
+
 
 def craft_response(state: Dict) -> Dict:
     """
@@ -271,9 +375,7 @@ def agentic_tester(query: str, url: str, login_url: Optional[str] = None):
         groundedness_check=False,
         loop_max_iter=3
     )
-
     output = WORKFLOW_APP.invoke(agent_state)
-
     return output
 
 
@@ -369,18 +471,20 @@ def main():
 
     @ShopOffersLoggedin
     Scenario: Logged in user can access stores and offers via Shop page
-        Given I am on the login page
-        When I log in with a newly created user account
-        Then I should be on the shop page
+        Given I am on the shop page
         When I click on merchant tile button
         When I click on Shop now
-        Then I validate the merchant page redirect occurred
+        Then I verify cashrewards login page is displayed
     """
 
-    agent_state = analyze_website(agent_state)
+    # agent_state = analyze_website(agent_state)
+    js_code = find_js_code_for_test_scenario('js/step-definitions/js-combined-no-comments.js', agent_state['query'])
 
-    print("Final Agent State:")
-    print(agent_state)
+    # js_content = read_js_file_as_string('js/step-definitions/js-combined-no-comments.js')
+    # write_js_file("js_content.js", js_content[:50000])  # Save a snippet for reference
+
+    # print("Final Agent State:")
+    # print(agent_state)
 
 if __name__ == "__main__":
     main()
