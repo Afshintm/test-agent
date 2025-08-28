@@ -202,7 +202,7 @@ def execute_tests(state: Dict) -> Dict:
         logger.error(f"execute_tests failed: {e}")
         return state
 
-def find_js_code_for_test_scenario(js_file_path: str, bdd_scenario: str) -> Dict:
+def find_relevant_js_code_for_test_scenario(state: Dict, js_file_path: str) -> Dict:
     """
     Uses LLM to find relevant JavaScript code for the BDD test scenario.
     
@@ -214,13 +214,11 @@ def find_js_code_for_test_scenario(js_file_path: str, bdd_scenario: str) -> Dict
         Dict containing relevant JavaScript code blocks
     """
     try:
+        bdd_scenario = state['query']
+
         # Read the JavaScript file
-        # js_content = read_js_file_as_string(js_file_path)
+        js_content = read_js_file_as_string(js_file_path)
         # write_js_file("js_content.js", js_content[:50000])  # Save a snippet for reference
-
-        js_content = read_js_file_as_string('js/step-definitions/js-combined-no-comments.js')
-        write_js_file("js_content.js", js_content[:50000])  # Save a snippet for reference
-
 
         # Create a prompt for the LLM to analyze and extract relevant code
         system_message = """
@@ -285,13 +283,108 @@ def find_js_code_for_test_scenario(js_file_path: str, bdd_scenario: str) -> Dict
 
         chain = analysis_prompt | llm | StrOutputParser()
         llm_response = chain.invoke({"bdd_scenario": bdd_scenario, "js_context": js_content[:50000]})
-        print("LLM Response for JS code extraction:\n", llm_response)
-
-        return "No code"
         
+        # Parse the LLM response to extract relevant code
+        relevant_code = regex_pattern_cleaner(llm_response, r'```(?:json)?\s*(.*?)\s*```')
+        
+        if not relevant_code:
+            # Fallback: Extract code manually using regex patterns
+            relevant_code = extract_code_manually(js_content, bdd_scenario)
+        
+        print(f"Found {len(relevant_code.get('relevant_step_definitions', []))} relevant step definitions")
+        print(f"Found {len(relevant_code.get('relevant_page_methods', []))} relevant page methods")
+
+        state['relevant_js_code'] = relevant_code
+        return state
+
     except Exception as e:
         logger.error(f"find_js_code_for_test_scenario failed: {e}")
         return {"error": str(e), "relevant_step_definitions": [], "relevant_page_methods": []}
+
+
+def extract_code_manually(js_content: str, bdd_scenario: str) -> Dict:
+    """
+    Fallback method to extract relevant JavaScript code using regex patterns.
+    """
+    import re
+    
+    # Extract keywords from BDD scenario
+    keywords = []
+    
+    # Extract step keywords
+    given_match = re.search(r'Given\s+(.+)', bdd_scenario)
+    when_matches = re.findall(r'When\s+(.+)', bdd_scenario)
+    then_matches = re.findall(r'Then\s+(.+)', bdd_scenario)
+    
+    if given_match:
+        keywords.extend(given_match.group(1).split())
+    for when_match in when_matches:
+        keywords.extend(when_match.split())
+    for then_match in then_matches:
+        keywords.extend(then_match.split())
+    
+    # Clean keywords
+    keywords = [kw.lower().strip('.,!?()[]{}') for kw in keywords if len(kw) > 2]
+    
+    relevant_code = {
+        "relevant_step_definitions": [],
+        "relevant_page_methods": [],
+        "relevant_selectors": [],
+        "execution_order": []
+    }
+    
+    # Find step definitions
+    step_patterns = [
+        r'(Given|When|Then)\s*\(\s*[\'"`]([^\'"`]+)[\'"`]\s*,\s*async\s*\([^)]*\)\s*=>\s*\{([^}]+(?:\{[^}]*\}[^}]*)*)\}',
+        r'(Given|When|Then)\s*\([\'"`]([^\'"`]+)[\'"`],\s*async\s*\([^)]*\)\s*=>\s*\{([^}]+(?:\{[^}]*\}[^}]*)*)\}'
+    ]
+    
+    for pattern in step_patterns:
+        matches = re.finditer(pattern, js_content, re.MULTILINE | re.DOTALL)
+        for match in matches:
+            step_type = match.group(1)
+            step_text = match.group(2)
+            step_code = match.group(3)
+            
+            # Calculate relevance based on keyword matches
+            relevance_score = sum(1 for keyword in keywords if keyword in step_text.lower())
+            
+            if relevance_score > 0:
+                relevant_code["relevant_step_definitions"].append({
+                    "step_type": step_type,
+                    "step_text": step_text,
+                    "code": step_code,
+                    "relevance_score": relevance_score
+                })
+    
+    # Find page object methods
+    method_patterns = [
+        r'async\s+(\w+)\s*\([^)]*\)\s*\{([^}]+(?:\{[^}]*\}[^}]*)*)\}',
+        r'(\w+)\s*\([^)]*\)\s*\{([^}]+(?:\{[^}]*\}[^}]*)*)\}'
+    ]
+    
+    for pattern in method_patterns:
+        matches = re.finditer(pattern, js_content, re.MULTILINE | re.DOTALL)
+        for match in matches:
+            method_name = match.group(1)
+            method_code = match.group(2)
+            
+            # Calculate relevance
+            relevance_score = sum(1 for keyword in keywords if keyword in method_name.lower() or keyword in method_code.lower())
+            
+            if relevance_score > 0:
+                relevant_code["relevant_page_methods"].append({
+                    "method_name": method_name,
+                    "class_name": "Unknown",
+                    "code": method_code,
+                    "relevance_score": relevance_score
+                })
+    
+    # Sort by relevance
+    relevant_code["relevant_step_definitions"].sort(key=lambda x: x["relevance_score"], reverse=True)
+    relevant_code["relevant_page_methods"].sort(key=lambda x: x["relevance_score"], reverse=True)
+    
+    return relevant_code
 
 
 def craft_response(state: Dict) -> Dict:
@@ -453,8 +546,10 @@ def main():
     agent_state = AgentState(
         url="https://www.uat.aws.cashrewards.com.au/Shop",
         login_url="https://www.uat.aws.cashrewards.com.au/account/login",
+        query="",
         analysis={},
         analysis_result={},
+        relevant_js_code={},
         test_execution_result="",
         response="",
         precision_score=0.0,
@@ -477,8 +572,9 @@ def main():
         Then I verify cashrewards login page is displayed
     """
 
-    # agent_state = analyze_website(agent_state)
-    js_code = find_js_code_for_test_scenario('js/step-definitions/js-combined-no-comments.js', agent_state['query'])
+    agent_state = analyze_website(agent_state)
+    agent_state = find_relevant_js_code_for_test_scenario(agent_state, 'js/step-definitions/js-combined-no-comments.js')
+    json.dump(agent_state['relevant_js_code'], open("relevant_js_code.json", "w"), indent=2)
 
     # js_content = read_js_file_as_string('js/step-definitions/js-combined-no-comments.js')
     # write_js_file("js_content.js", js_content[:50000])  # Save a snippet for reference
