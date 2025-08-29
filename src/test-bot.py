@@ -21,11 +21,13 @@ import os
 import numpy as np  # Numpy for numerical operations
 from langchain_core.tools import tool
 from langchain.agents import create_tool_calling_agent, AgentExecutor
+from langchain_core.tools import tool, StructuredTool
+
+
 
 
 load_dotenv()  # Load environment variables from .env file
 #OPEN_AI_API_KEY = os.getenv("OPEN_AI_API_KEY")
-
 
 # Define a function to read a JSON config file and return its contents as a dictionary.
 def read_json_file_as_dictionary(json_file):
@@ -99,7 +101,8 @@ class AgentState(TypedDict):
     url: str  # The current url to be tested
     login_url: Optional[str]  # The login URL if authentication is required
     analysis: Dict  # The analysis of the website in Dictionary format
-    analysis_result: str  # The result of the analysis
+    analysis_result: Dict  # The result of the analysis
+    relevant_js_code: Dict  # The relevant JavaScript code for the BDD scenario
     test_execution_result: str  # The result of the test execution
     response: str  # The response of the test
     precision_score: float  # The precision score of the response
@@ -268,8 +271,8 @@ def find_relevant_js_code_for_test_scenario(state: Dict, js_file_path: str) -> D
             # Fallback: Extract code manually using regex patterns
             relevant_code = extract_code_manually(js_content, bdd_scenario)
         
-        print(f"Found {len(relevant_code.get('relevant_step_definitions', []))} relevant step definitions")
-        print(f"Found {len(relevant_code.get('relevant_page_methods', []))} relevant page methods")
+        # print(f"Found {len(relevant_code.get('relevant_step_definitions', []))} relevant step definitions")
+        # print(f"Found {len(relevant_code.get('relevant_page_methods', []))} relevant page methods")
 
         state['relevant_js_code'] = relevant_code
         return state
@@ -363,282 +366,337 @@ def extract_code_manually(js_content: str, bdd_scenario: str) -> Dict:
     return relevant_code
 
 
-def execute_tests(state: Dict) -> Dict:
+    return code.strip().startswith("async ") or code.strip().startswith("open()")
+
+# ...existing code...
+
+from tempfile import TemporaryDirectory
+import subprocess
+import glob
+
+
+# use LangChain decorator way to define a tool
+class WDIOArgs(BaseModel):
+    relevant_js_code: Dict
+    url: str
+    login_url: Optional[str] = None
+
+@tool("webdriverio_runner_tool", args_schema=WDIOArgs)
+def webdriverio_runner_tool(relevant_js_code: Dict, url: str, login_url: Optional[str] = None) -> str:
+    """Runs WebdriverIO+Cucumber steps against the given URL and returns a structured JSON result."""
+    return _webdriverio_runner_impl(relevant_js_code, url, login_url)
+# use LangChain decorator way to define a tool
+
+# class WDIOArgs(BaseModel):
+#     relevant_js_code: Dict = Field(..., description="Step defs, page methods, selectors, execution_order")
+#     url: str = Field(..., description="Target URL to test")
+#     login_url: Optional[str] = Field(None, description="Login URL if needed")
+
+# Keep the heavy implementation in a plain function so you can call it directly if needed.
+def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Optional[str] = None) -> str:
     """
-    Executes BDD the tests based on the analysis results.
+    Execute WebdriverIO + Cucumber steps extracted in relevant_js_code against the given URL.
+    Prerequisites (run once in your repo):
+      npm i -D webdriverio @wdio/cli @wdio/local-runner @wdio/cucumber-framework \
+              chromedriver wdio-chromedriver-service @wdio/spec-reporter @wdio/json-reporter chai
 
     Args:
-        state (Dict): The current state of the workflow, containing the analysis results and BDD scenarios as query.
-
+        relevant_js_code: Dict with step definitions, page methods, selectors, execution_order
+        url: Target URL for testing (TEST_URL)
+        login_url: Login page URL if needed (LOGIN_URL)
     Returns:
-        Dict: The updated state with the test execution results.
+        JSON string with structured test result
     """
     try:
-        url = state['url']
-        analysis_result = state['analysis_result']
-        bdd_scenario = state['query']
-        relevant_js_code = state['relevant_js_code']
+        print(
+            "Running WebdriverIO tests against",
+            url,
+            "and relevant JavaScript code:\n",
+            json.dumps(relevant_js_code, indent=2)
+        )
+        with TemporaryDirectory(prefix="wdio_tmp_") as tmpdir:
+            # 1) Create minimal WDIO config (CJS)
+            wdio_conf = r'''
+                exports.config = {
+                runner: 'local',
+                specs: ['./features/**/*.feature'],
+                maxInstances: 1,
+                capabilities: [{
+                    browserName: 'chrome',
+                    'goog:chromeOptions': {
+                    args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1920,1080']
+                    }
+                }],
+                logLevel: 'info',
+                framework: 'cucumber',
+                cucumberOpts: {
+                    require: ['./step-definitions/steps.js'],
+                    timeout: 120000
+                },
+                services: ['chromedriver'],
+                reporters: ['spec', ['json', {
+                    outputDir: './',
+                    outputFileFormat: function(opts) {
+                    return `wdio-results-${opts.cid}.json`;
+                    }
+                }]]
+                };
+                '''
+            os.makedirs(os.path.join(tmpdir, "features"), exist_ok=True)
+            os.makedirs(os.path.join(tmpdir, "step-definitions"), exist_ok=True)
 
-        test_execution_result = use_langchain_WebdriverIO_engine_to_the_test(relevant_js_code, analysis_result)
-        state["test_execution_result"] = test_execution_result
-        return state
-    except Exception as e:
-        logger.error(f"execute_tests failed: {e}")
-        return state
+            with open(os.path.join(tmpdir, "wdio.conf.js"), "w", encoding="utf-8") as f:
+                f.write(wdio_conf)
 
+            # 2) Build the Feature file from execution_order
+            exec_order = relevant_js_code.get("execution_order", []) or [
+                "Given I am on the shop page",
+                "When I click on merchant tile button",
+                "When I click on Shop now",
+                "Then I verify cashrewards login page is displayed"
+            ]
 
-@tool
-def webdriverio_execution_tool(js_code: str, url: str, login_url: str, credentials: Dict) -> str:
-    """
-    LangChain tool for executing WebDriverIO JavaScript code.
-    
-    Args:
-        js_code: JavaScript code to execute
-        url: Target URL for testing
-        login_url: Login page URL
-        credentials: Login credentials
-    
-    Returns:
-        Execution result as JSON string
-    """
-    import subprocess
-    import tempfile
-    import json
-    import os
-    
-    try:
-        # Create a temporary WebDriverIO test file
-        temp_test_content = f"""
-        const {{ Given, When, Then }} = require('@cucumber/cucumber');
-        const {{ expect }} = require('chai');
+            feature_lines = [
+                "@RegressionTests @ShopOffersFeature",
+                "Feature: Shop",
+                "  Test Automation for Shop",
+                "",
+                "  @ShopOffersLoggedin",
+                "  Scenario: Logged in user can access stores and offers via Shop page",
+            ]
+            for step in exec_order:
+                feature_lines.append(f"    {step}")
 
-        // Set up test environment variables
-        process.env.TEST_URL = '{url}';
-        process.env.LOGIN_URL = '{login_url}';
-        process.env.TEST_USERNAME = '{credentials.get('test_username', '')}';
-        process.env.TEST_PASSWORD = '{credentials.get('test_password', '')}';
+            with open(os.path.join(tmpdir, "features", "test.feature"), "w", encoding="utf-8") as f:
+                f.write("\n".join(feature_lines) + "\n")
 
-        // Mock WebDriverIO global objects for testing
-        global.browser = {{
-            url: async (path) => {{ console.log(`Navigating to: ${{path}}`); return true; }},
-            maximizeWindow: async () => {{ console.log('Maximizing window'); return true; }},
-            getUrl: async () => url,
-            getTitle: async () => 'Test Page',
-            pause: async (ms) => {{ console.log(`Pausing for ${{ms}}ms`); }},
-            switchToWindow: async (handle) => {{ console.log(`Switching to window: ${{handle}}`); }},
-            getWindowHandles: async () => ['window1', 'window2'],
-            closeWindow: async () => {{ console.log('Closing window'); }},
-            switchWindow: async (url) => {{ console.log(`Switching to window with URL: ${{url}}`); }},
-            waitUntil: async (condition, options) => {{ 
-                console.log('Waiting for condition...');
-                return true; 
-            }}
-        }};
+            # 3) Build a minimal ShopPage + SharedVariables stubs from relevant_js_code
+            selectors = {s.get("selector_name"): s.get("selector_value")
+                         for s in relevant_js_code.get("relevant_selectors", [])}
 
-        global.$ = (selector) => ({{
-            waitForDisplayed: async (options) => {{ console.log(`Waiting for element: ${{selector}}`); return true; }},
-            waitForClickable: async (options) => {{ console.log(`Waiting for clickable: ${{selector}}`); return true; }},
-            click: async () => {{ console.log(`Clicking: ${{selector}}`); return true; }},
-            scrollIntoView: async (options) => {{ console.log(`Scrolling into view: ${{selector}}`); return true; }},
-            addValue: async (value) => {{ console.log(`Adding value '${{value}}' to: ${{selector}}`); return true; }},
-            getText: async () => {{ console.log(`Getting text from: ${{selector}}`); return 'Sample Text'; }},
-            isDisplayed: async () => {{ console.log(`Checking if displayed: ${{selector}}`); return true; }},
-            isExisting: async () => {{ console.log(`Checking if exists: ${{selector}}`); return true; }},
-            getAttribute: async (attr) => {{ console.log(`Getting attribute '${{attr}}' from: ${{selector}}`); return 'sample-value'; }},
-            waitForExist: async (options) => {{ console.log(`Waiting for existence: ${{selector}}`); return true; }}
-        }});
+            featured_sel = selectors.get("featuredOffers", "h4=Offers you won't want to miss")
+            shop_now_sel = selectors.get("btnShopNow", "#btn-shop-now")
 
-        global.$$ = (selector) => [global.$(selector)];
-
-        // Mock chai expect
-        global.chai = {{
-            expect: (actual) => ({{
-                to: {{
-                    equal: (expected, message) => {{ 
-                        console.log(`Assertion: ${{actual}} should equal ${{expected}}`);
-                        if (message) console.log(`Message: ${{message}}`);
-                        return true;
-                    }},
-                    contain: (expected) => {{ 
-                        console.log(`Assertion: ${{actual}} should contain ${{expected}}`);
-                        return true;
-                    }},
-                    be: {{
-                        true: () => {{ console.log(`Assertion: ${{actual}} should be true`); return true; }}
-                    }}
-                }}
-            }})
-        }};
-
-        // Execute the provided JavaScript code
-        try {{
-            {js_code}
-            console.log('JavaScript code executed successfully');
-        }} catch (error) {{
-            console.error('Error executing JavaScript code:', error.message);
-            throw error;
-        }}
-        """
-        
-        # Write to temporary file
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.js', delete=False) as temp_file:
-            temp_file.write(temp_test_content)
-            temp_file_path = temp_file.name
-        
-        try:
-            # Execute the Node.js script
-            result = subprocess.run(
-                ['node', temp_file_path],
-                capture_output=True,
-                text=True,
-                timeout=120
-            )
-            
-            execution_result = {
-                "status": "PASSED" if result.returncode == 0 else "FAILED",
-                "output": result.stdout,
-                "errors": result.stderr,
-                "return_code": result.returncode,
-                "execution_method": "Node.js subprocess"
+            shop_page_js = '''
+            // filepath: shop.page.js (generated)
+            class ShopPage {
+            get featuredOffers() { return $('%AFEATURED%'); }
+            get btnShopNow() { return $('%SHOPNOW%'); }
+            get mobileOnlyStoreText() { 
+                // Optional element: if not present, isExisting() will be false
+                return $('#mobile-only-store-text');
             }
-            
-        finally:
-            # Clean up temporary file
-            os.unlink(temp_file_path)
-        
-        return json.dumps(execution_result)
-        
+
+            async open() {
+                const target = process.env.TEST_URL || '/';
+                await browser.url(target);
+                await browser.maximizeWindow();
+            }
+
+            async clickOnFeaturedOffers() {
+                const el = this.featuredOffers;
+                await el.scrollIntoView({ block: 'center', inline: 'nearest' });
+                await el.click();
+            }
+
+            async clickOnShopNow() {
+                const el = this.btnShopNow;
+                await el.scrollIntoView({ block: 'center', inline: 'nearest' });
+                await el.click();
+            }
+            }
+
+            module.exports = new ShopPage();
+            '''.replace("%AFEATURED%", featured_sel).replace("%SHOPNOW%", shop_now_sel)
+
+            with open(os.path.join(tmpdir, "step-definitions", "shop.page.js"), "w", encoding="utf-8") as f:
+                f.write(shop_page_js)
+
+            shared_js = '''
+            // filepath: shared-variables.js (generated)
+            class VariableKeys {
+            static MERCHANT = "merchant";
+            static DEVICE = "device";
+            static BULKERRORS = "bulk_errors";
+            static COOKIES = "cookies";
+            }
+            class SharedVariables {
+            static _vars = new Map();
+            static set(key, val) { this._vars.set(key, val); }
+            static get(key) { return this._vars.get(key); }
+            }
+            module.exports = { VariableKeys, SharedVariables };
+            '''
+            with open(os.path.join(tmpdir, "step-definitions", "shared-variables.js"), "w", encoding="utf-8") as f:
+                f.write(shared_js)
+
+            # 4) Build step definitions file
+            #    - Always add a robust Given for "I am on the shop page"
+            #    - Append relevant When/Then blocks from relevant_js_code
+            steps_header = '''
+            // filepath: steps.js (generated)
+            const { Given, When, Then } = require('@wdio/cucumber-framework');
+            const chai = require('chai');
+            const ShopPage = require('./shop.page');
+            const { VariableKeys, SharedVariables } = require('./shared-variables');
+
+            // Robust Given matching your scenario text exactly:
+            Given(/^I am on the shop page$/, async () => {
+            await ShopPage.open();
+            });
+            '''
+
+            # Filter and include only executable step blocks (skip class methods)
+            def pick_steps(items: List[Dict], types: Optional[List[str]] = None) -> List[str]:
+                out = []
+                for x in items or []:
+                    if types and x.get("step_type") not in types:
+                        continue
+                    code = (x.get("code") or "").strip()
+                    if not code:
+                        continue
+                    # Ensure they start with Given/When/Then( ... ) not "async foo()"
+                    if code.startswith("Given(") or code.startswith("When(") or code.startswith("Then("):
+                        out.append(code if code.endswith(");") else (code + ";"))
+                return out
+
+            step_blocks = []
+            step_blocks.extend(pick_steps(relevant_js_code.get("relevant_step_definitions", []), types=["When", "Then"]))
+
+            steps_js = steps_header + "\n\n" + "\n\n".join(step_blocks) + "\n"
+            with open(os.path.join(tmpdir, "step-definitions", "steps.js"), "w", encoding="utf-8") as f:
+                f.write(steps_js)
+
+            # 5) Run WDIO
+            env = os.environ.copy()
+            env["TEST_URL"] = url or ""
+            if login_url:
+                env["LOGIN_URL"] = login_url
+
+            # Use npx to run in the temp folder. Assumes dependencies installed at workspace level.
+            cmd = ["npx", "wdio", "run", "wdio.conf.js", "--spec", "./features/test.feature"]
+            result = subprocess.run(cmd, cwd=tmpdir, env=env, capture_output=True, text=True, timeout=300)
+
+            # 6) Parse results
+            json_results = []
+            for fp in glob.glob(os.path.join(tmpdir, "wdio-results-*.json")):
+                try:
+                    with open(fp, "r", encoding="utf-8") as jf:
+                        data = json.load(jf)
+                        json_results.append(data)
+                except Exception:
+                    pass
+
+            def summarize_from_json(json_runs: List[Dict]) -> Dict:
+                scenarios = 0
+                passed = 0
+                failed = 0
+                details = []
+                for run in json_runs:
+                    # Reporter format differs by version; try standard fields:
+                    suites = run.get("suites") or []
+                    for suite in suites:
+                        for test in suite.get("tests", []):
+                            scenarios += 1
+                            state = test.get("state") or test.get("pass") and "passed" or "failed"
+                            if state == "passed":
+                                passed += 1
+                            else:
+                                failed += 1
+                            details.append({
+                                "title": test.get("title"),
+                                "state": state,
+                                "duration": test.get("duration"),
+                                "error": test.get("error")
+                            })
+                status = "PASSED" if failed == 0 else "FAILED"
+                return {
+                    "engine": "WebdriverIO+Cucumber",
+                    "status": status,
+                    "total": scenarios,
+                    "passed": passed,
+                    "failed": failed,
+                    "details": details
+                }
+
+            if json_results:
+                summary = summarize_from_json(json_results)
+            else:
+                # Fallback: use return code + stdout
+                status = "PASSED" if result.returncode == 0 else "FAILED"
+                summary = {
+                    "engine": "WebdriverIO+Cucumber",
+                    "status": status,
+                    "total": None,
+                    "passed": None,
+                    "failed": None,
+                    "details": [],
+                    "stdout_tail": result.stdout[-2000:],
+                    "stderr_tail": result.stderr[-2000:]
+                }
+
+            summary["return_code"] = result.returncode
+            return json.dumps(summary)
+
     except Exception as e:
         return json.dumps({
+            "engine": "WebdriverIO+Cucumber",
             "status": "ERROR",
-            "error": str(e),
-            "execution_method": "webdriverio_execution_tool"
+            "error": str(e)
         })
 
-def use_langchain_WebdriverIO_engine_to_run_test(js_test_code: Dict, analysis_result: Dict, url: str, login_url: str, config: Dict) -> Dict:
+# Expose a LangChain Structured Tool around the implementation
+# webdriverio_runner_tool = StructuredTool.from_function(
+#     func=_webdriverio_runner_impl,
+#     name="webdriverio_runner_tool",
+#     description="Runs WebdriverIO+Cucumber steps against a URL and returns structured results.",
+#     args_schema=WDIOArgs,
+# )
+
+def execute_tests(state: Dict) -> Dict:
     """
-    Uses LangChain tools to execute WebDriverIO test code and return test execution results.
-    
-    Args:
-        js_test_code: Dictionary containing relevant JavaScript code blocks
-        analysis_result: Website analysis results
-        url: Target URL for testing
-        login_url: Login page URL
-        config: Configuration including credentials
-    
-    Returns:
-        Dict containing test execution results
+    LangGraph node: Execute the relevant WebdriverIO+Cucumber JS steps against the URL.
+    Uses webdriverio_runner_tool to run the test and returns structured results.
     """
     try:
-        # Create an agent with WebDriverIO execution tool
-        tools = [webdriverio_execution_tool]
-        
-        # Build the system prompt for test execution
-        system_prompt = """
-        You are an expert test automation engineer specializing in executing WebDriverIO/Cucumber BDD tests.
-        Your task is to execute the provided JavaScript test code and return comprehensive test results.
-        
-        You have access to a WebDriverIO execution tool that can run JavaScript test code.
-        
-        Execute the test steps in the correct order:
-        1. Navigate to login page
-        2. Perform login
-        3. Navigate to target page
-        4. Execute test interactions
-        5. Validate results
-        
-        Return detailed test execution results including:
-        - Overall test status (PASSED/FAILED)
-        - Individual step results
-        - Any errors encountered
-        - Execution summary
-        """
-        
-        prompt = ChatPromptTemplate.from_messages([
-            ("system", system_prompt),
-            ("human", "{input}"),
-            ("placeholder", "{agent_scratchpad}")
-        ])
-        
-        # Create the agent
-        agent = create_tool_calling_agent(llm, tools, prompt)
-        agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=True)
-        
-        # Prepare the test execution request
-        test_execution_request = f"""
-        Execute the following BDD test scenario using the provided JavaScript code:
-        
-        Target URL: {url}
-        Login URL: {login_url}
-        
-        Website Analysis:
-        {json.dumps(analysis_result, indent=2)}
-        
-        JavaScript Test Code:
-        Step Definitions: {json.dumps(js_test_code.get('relevant_step_definitions', []), indent=2)}
-        Page Methods: {json.dumps(js_test_code.get('relevant_page_methods', []), indent=2)}
-        
-        Please execute these test steps in order and provide comprehensive results:
-        1. Given I am on the login page
-        2. When I log in with a newly created user account  
-        3. Then I should be on the shop page
-        4. When I click on merchant tile button
-        5. When I click on Shop now
-        6. Then I validate the merchant page redirect occurred
-        
-        Use the webdriverio_execution_tool to run the JavaScript code and return detailed execution results.
-        """
-        
-        # Execute the test using the agent
-        agent_response = agent_executor.invoke({
-            "input": test_execution_request
-        })
-        
-        # Parse and structure the response
-        execution_output = agent_response.get('output', '')
-        
-        # Try to extract JSON results from the agent output
-        try:
-            if '```json' in execution_output:
-                json_match = re.search(r'```json\s*(.*?)\s*```', execution_output, re.DOTALL)
-                if json_match:
-                    execution_result = json.loads(json_match.group(1))
-                else:
-                    execution_result = {"status": "COMPLETED", "output": execution_output}
-            else:
-                execution_result = {"status": "COMPLETED", "output": execution_output}
-        except json.JSONDecodeError:
-            execution_result = {"status": "COMPLETED", "output": execution_output}
-        
-        # Enhance the result with additional metadata
-        final_result = {
-            "test_engine": "LangChain WebDriverIO Engine",
-            "execution_timestamp": datetime.now().isoformat(),
-            "url_tested": url,
-            "login_url": login_url,
-            "steps_executed": len(js_test_code.get('relevant_step_definitions', [])),
-            "methods_used": len(js_test_code.get('relevant_page_methods', [])),
-            "agent_output": execution_output,
-            **execution_result
-        }
-        
-        print("Test execution completed via LangChain WebDriverIO Engine")
-        print(f"Status: {final_result.get('status', 'UNKNOWN')}")
-        
-        return final_result
-        
-    except Exception as e:
-        logger.error(f"use_langchain_WebdriverIO_engine_to_run_test failed: {e}")
-        return {
-            "test_engine": "LangChain WebDriverIO Engine",
-            "status": "FAILED",
-            "error": str(e),
-            "execution_timestamp": datetime.now().isoformat(),
-            "url_tested": url,
+        url = state.get('url', '')
+        login_url = state.get('login_url') or ''
+        relevant_js_code = state.get('relevant_js_code', {})
+
+        if not relevant_js_code:
+            state["test_execution_result"] = {
+                "engine": "WebdriverIO+Cucumber",
+                "status": "ERROR",
+                "error": "No relevant_js_code found in state"
+            }
+            return state
+
+        # Call StructuredTool via .invoke with a single dict (fixes both warning and error)
+        raw = webdriverio_runner_tool.invoke({
+            "relevant_js_code": relevant_js_code,
+            "url": url,
             "login_url": login_url
+        })
+
+        try:
+            state["test_execution_result"] = json.loads(raw)
+        except Exception:
+            state["test_execution_result"] = {
+                "engine": "WebdriverIO+Cucumber",
+                "status": "ERROR",
+                "raw": raw
+            }
+        return state
+
+    except Exception as e:
+        logger.error(f"execute_tests failed: {e}")
+        state["test_execution_result"] = {
+            "engine": "WebdriverIO+Cucumber",
+            "status": "ERROR",
+            "error": str(e)
         }
-
-
+        return state
+# ...existing code...
 
 def craft_response(state: Dict) -> Dict:
     """
@@ -680,12 +738,14 @@ def create_workflow() -> StateGraph:
 
     # Add processing nodes
     workflow.add_node("analyze_website", analyze_website)         # Step 1: Analyze website. Complete with the function to analyze the website
-    workflow.add_node("execute_tests", execute_tests)         # Step 2: Execute tests based on analysis
-    workflow.add_node("craft_response", craft_response)     # Step 3: Generate a response based on retrieved data. Complete with the function to craft a response
+    workflow.add_node("find_relevant_js_code", find_relevant_js_code_for_test_scenario)  # Step 2: Find relevant JS code
+    workflow.add_node("execute_tests", execute_tests)         # Step 3: Execute Js code for the BDD test based on analysis and available JS Code
+    workflow.add_node("craft_response", craft_response)     # Step 4: Generate a response based on retrieved data. Complete with the function to craft a response
 
     # Main flow edges
     workflow.add_edge(START, "analyze_website")
-    workflow.add_edge("analyze_website", "execute_tests")  # Execute tests based on analysis.
+    workflow.add_edge("analyze_website", "find_relevant_js_code")  # Find relevant JS code.
+    workflow.add_edge("find_relevant_js_code", "execute_tests")  # Execute tests based on analysis.
     workflow.add_edge("execute_tests", "craft_response")  # craft the response.
     workflow.add_edge("craft_response", END)
 
@@ -725,7 +785,6 @@ def agentic_tester(query: str, url: str, login_url: Optional[str] = None):
     output = WORKFLOW_APP.invoke(agent_state)
     return output
 
-
 class TesterBot:
     def __init__(self):
         """
@@ -742,7 +801,7 @@ class TesterBot:
         )
 
         # Define tools available to the agent, such as web search
-        tools = [agentic_tester, webdriverio_execution_tool]
+        tools = [agentic_tester]
 
         # Define the system prompt to set the behavior of the agent
         system_prompt = """You are a professional Web QA and Testing Automation Engineer Agent, specializing in analysing a website and executing Behavior-Driven Development tests on the website.
@@ -828,9 +887,11 @@ def main():
 
     agent_state = analyze_website(agent_state)
     agent_state = find_relevant_js_code_for_test_scenario(agent_state, 'js/step-definitions/js-combined-no-comments.js')
-    json.dump(agent_state['relevant_js_code'], open("relevant_js_code.json", "w"), indent=2)
+    # json.dump(agent_state['relevant_js_code'], open("relevant_js_code.json", "w"), indent=2)
+    json.dump(agent_state, open("agent_state.json", "w"), indent=2)
+    # _webdriverio_runner_impl(agent_state['relevant_js_code'], agent_state['url'])
     agent_state = execute_tests(agent_state)
-    agent_state = craft_response(agent_state)
+    
 
     # print("Final Agent State:")
     # print(agent_state)

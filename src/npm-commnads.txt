@@ -1,0 +1,1 @@
+npm i -D webdriverio @wdio/cli @wdio/local-runner @wdio/cucumber-framework chromedriver wdio-chromedriver-service @wdio/spec-reporter @wdio/json-reporter chai

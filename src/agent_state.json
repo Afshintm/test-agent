@@ -4,7 +4,7 @@
   "query": "\n    @RegressionTests @ShopOffersFeature\n    Feature: Shop\n        Test Automation for Shop\n\n    @ShopOffersLoggedin\n    Scenario: Logged in user can access stores and offers via Shop page\n        Given I am on the shop page\n        When I click on merchant tile button\n        When I click on Shop now\n        Then I verify cashrewards login page is displayed\n    ",
   "analysis": {
     "status_code": 200,
-    "response_time": 0.43633,
+    "response_time": 0.496864,
     "content_length": 93004,
     "has_forms": false,
     "has_buttons": false,
@@ -23,57 +23,72 @@
         },
         "meta": {
           "charset": "utf-8",
-          "viewport": "width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=0",
-          "apple-itunes-app": "app-id=1435807627",
-          "og:image": "https://cdn.cashrewards.com/images/Cashrewards_Purple.png",
-          "og:type": "product",
-          "og:url": "https://www.uat.aws.cashrewards.com.au/Shop",
-          "og:site_name": "Cashrewards",
-          "og:title": "Online cashback offers & deals 2025 | Cashrewards",
-          "og:description": "Australia best online cashback offers, deals, vouchers & promo codes from over 1,200 retailers & start saving today. Why wouldn't you?"
+          "viewport": {
+            "content": "width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=0",
+            "shrink-to-fit": "no"
+          },
+          "apple-itunes-app": {
+            "content": "app-id=1435807627"
+          },
+          "og": {
+            "image": "https://cdn.cashrewards.com/images/Cashrewards_Purple.png",
+            "type": "product",
+            "url": "https://www.uat.aws.cashrewards.com.au/Shop",
+            "site_name": "Cashrewards",
+            "title": "Online cashback offers & deals 2025 | Cashrewards",
+            "description": "Australia best online cashback offers, deals, vouchers & promo codes from over 1,200 retailers & start saving today. Why wouldn't you?"
+          }
         },
         "title": "Online cashback offers & deals 2025 | Cashrewards",
-        "favicon": {
-          "default": "assets/favicon/favicon.ico",
-          "apple-touch-icon": "assets/favicon/apple-touch-icon.png",
-          "sizes": {
-            "32x32": "assets/favicon/favicon-32x32.png",
-            "16x16": "assets/favicon/favicon-16x16.png"
+        "links": {
+          "icon": [
+            {
+              "type": "image/x-icon",
+              "href": "assets/favicon/favicon.ico"
+            },
+            {
+              "type": "image/png",
+              "sizes": "32x32",
+              "href": "assets/favicon/favicon-32x32.png"
+            },
+            {
+              "type": "image/png",
+              "sizes": "16x16",
+              "href": "assets/favicon/favicon-16x16.png"
+            }
+          ],
+          "apple-touch-icon": {
+            "sizes": "180x180",
+            "href": "assets/favicon/apple-touch-icon.png"
+          },
+          "stylesheet": {
+            "href": "https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600,700,900&display=swap"
+          },
+          "canonical": {
+            "href": "https://www.uat.aws.cashrewards.com.au/shop",
+            "id": "canonical"
+          },
+          "manifest": {
+            "crossorigin": "use-credentials",
+            "href": "/manifest-staging.json"
           }
         },
-        "fonts": [
-          {
-            "href": "https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600,700,900&display=swap",
-            "rel": "stylesheet"
-          }
-        ],
-        "canonical": "https://www.uat.aws.cashrewards.com.au/shop",
-        "manifest": {
-          "href": "/manifest-staging.json",
-          "crossorigin": "use-credentials"
-        },
-        "scripts": [
-          {
-            "type": "module",
-            "src": "/cr-global-header/cr-global-header.bundled.js"
-          },
-          {
-            "type": "module",
-            "src": "/cr-global-footer/cr-global-footer.bundled.js"
-          },
-          {
-            "src": "https://cdn.optimizely.com/js/22882550306.js"
-          }
-        ]
+        "scripts": {
+          "modules": [
+            "/cr-global-header/cr-global-header.bundled.js",
+            "/cr-global-footer/cr-global-footer.bundled.js"
+          ],
+          "optimizely": "https://cdn.optimizely.com/js/22882550306.js"
+        }
       },
       "ui_components": {
         "global_header": {
           "script": "/cr-global-header/cr-global-header.bundled.js",
-          "behavior": "Provides the global navigation and branding elements for the site."
+          "behavior": "Provides the global navigation and branding for the site."
         },
         "global_footer": {
           "script": "/cr-global-footer/cr-global-footer.bundled.js",
-          "behavior": "Provides the global footer with links and information about the site."
+          "behavior": "Provides the global footer with links and additional site information."
         },
         "optimizely": {
           "script": "https://cdn.optimizely.com/js/22882550306.js",
