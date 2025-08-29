@@ -433,7 +433,7 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
 
             with open(os.path.join(tmpdir, "wdio.conf.js"), "w", encoding="utf-8") as f:
                 f.write(wdio_conf)
-        return(json.dumps({"engine": "WebdriverIO+Cucumber", "status": "SETUP_OK"}))
+            return(json.dumps({"engine": "WebdriverIO+Cucumber", "status": "SETUP_OK"}))
 
             # 2) Build the Feature file from execution_order
             exec_order = relevant_js_code.get("execution_order", []) or [
@@ -875,13 +875,9 @@ def main():
     agent_state = analyze_website(agent_state)
     agent_state = find_relevant_js_code_for_test_scenario(agent_state, 'js/step-definitions/js-combined-no-comments.js')
     # json.dump(agent_state['relevant_js_code'], open("relevant_js_code.json", "w"), indent=2)
-    json.dump(agent_state, open("agent_state.json", "w"), indent=2)
+    # json.dump(agent_state, open("agent_state.json", "w"), indent=2)
     # _webdriverio_runner_impl(agent_state['relevant_js_code'], agent_state['url'])
     agent_state = execute_tests(agent_state)
-    
-
-    # print("Final Agent State:")
-    # print(agent_state)
 
 if __name__ == "__main__":
     main()
