@@ -18,12 +18,14 @@ from langgraph.graph import StateGraph, END, START  # State graph for managing s
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 import os
+from tempfile import TemporaryDirectory
+import subprocess
+import glob
+
 import numpy as np  # Numpy for numerical operations
 from langchain_core.tools import tool
 from langchain.agents import create_tool_calling_agent, AgentExecutor
 from langchain_core.tools import tool, StructuredTool
-
-
 
 
 load_dotenv()  # Load environment variables from .env file
@@ -368,12 +370,6 @@ def extract_code_manually(js_content: str, bdd_scenario: str) -> Dict:
 
     return code.strip().startswith("async ") or code.strip().startswith("open()")
 
-# ...existing code...
-
-from tempfile import TemporaryDirectory
-import subprocess
-import glob
-
 
 # use LangChain decorator way to define a tool
 class WDIOArgs(BaseModel):
@@ -386,11 +382,6 @@ def webdriverio_runner_tool(relevant_js_code: Dict, url: str, login_url: Optiona
     """Runs WebdriverIO+Cucumber steps against the given URL and returns a structured JSON result."""
     return _webdriverio_runner_impl(relevant_js_code, url, login_url)
 # use LangChain decorator way to define a tool
-
-# class WDIOArgs(BaseModel):
-#     relevant_js_code: Dict = Field(..., description="Step defs, page methods, selectors, execution_order")
-#     url: str = Field(..., description="Target URL to test")
-#     login_url: Optional[str] = Field(None, description="Login URL if needed")
 
 # Keep the heavy implementation in a plain function so you can call it directly if needed.
 def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Optional[str] = None) -> str:
@@ -408,12 +399,7 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
         JSON string with structured test result
     """
     try:
-        print(
-            "Running WebdriverIO tests against",
-            url,
-            "and relevant JavaScript code:\n",
-            json.dumps(relevant_js_code, indent=2)
-        )
+        print("Running WebdriverIO tests...")
         with TemporaryDirectory(prefix="wdio_tmp_") as tmpdir:
             # 1) Create minimal WDIO config (CJS)
             wdio_conf = r'''
@@ -442,11 +428,12 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
                 }]]
                 };
                 '''
-            os.makedirs(os.path.join(tmpdir, "features"), exist_ok=True)
-            os.makedirs(os.path.join(tmpdir, "step-definitions"), exist_ok=True)
+            os.makedirs(os.path.join(tmpdir, "features"), exist_ok=False)
+            os.makedirs(os.path.join(tmpdir, "step-definitions"), exist_ok=False)
 
             with open(os.path.join(tmpdir, "wdio.conf.js"), "w", encoding="utf-8") as f:
                 f.write(wdio_conf)
+        return(json.dumps({"engine": "WebdriverIO+Cucumber", "status": "SETUP_OK"}))
 
             # 2) Build the Feature file from execution_order
             exec_order = relevant_js_code.get("execution_order", []) or [
