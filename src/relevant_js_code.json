@@ -1,0 +1,66 @@
+{
+  "relevant_step_definitions": [
+    {
+      "step_type": "Given",
+      "step_text": "I am on the shop page",
+      "code": "Given('I visit the shop page using a {word}', async (deviceType) => { await ShopPage.open(); switch (deviceType) { case 'Desktop': await browser.setWindowSize(1920, 1080); break; case 'Tablet': await browser.setWindowSize(768, 1024); break; case 'Mobile': await browser.setWindowSize(320, 767); break; } });",
+      "relevance_score": 9
+    },
+    {
+      "step_type": "When",
+      "step_text": "I click on merchant tile button",
+      "code": "When(/^I click on merchant tile button$/, async () => { await ShopPage.clickOnFeaturedOffers(); });",
+      "relevance_score": 9
+    },
+    {
+      "step_type": "When",
+      "step_text": "I click on Shop now",
+      "code": "When(/^I click on Shop now$/, async () => { const partialMerchantName = (await browser.getTitle()).split(' ')[0].toLowerCase(); SharedVariables.set(VariableKeys.MERCHANT, partialMerchantName); const mobileOnlyStoreText = await ShopPage.mobileOnlyStoreText; const mobileOnlyShop = (mobileOnlyStoreText && await mobileOnlyStoreText.isExisting()); let currentWindowRect; if (mobileOnlyShop) { currentWindowRect = await browser.getWindowRect(); await browser.setWindowRect(10, 10, 300, 600); } await ShopPage.clickOnShopNow(); await browser.switchToWindow((await browser.getWindowHandles())[1]); if (mobileOnlyShop) { if (currentWindowRect) { await browser.setWindowRect(currentWindowRect.x, currentWindowRect.y, currentWindowRect.width, currentWindowRect.height); } await browser.maximizeWindow(); } });",
+      "relevance_score": 9
+    },
+    {
+      "step_type": "Then",
+      "step_text": "I verify cashrewards login page is displayed",
+      "code": "Then(/^I verify cashrewards (.*) page is displayed$/, async (loginUrl) => { await browser.pause(5000); await browser.switchWindow('/login'); let currentUrl = await browser.getUrl(); chai.expect(currentUrl).to.contain(loginUrl); });",
+      "relevance_score": 9
+    }
+  ],
+  "relevant_page_methods": [
+    {
+      "method_name": "open",
+      "class_name": "ShopPage",
+      "code": "async open() { return super.open(URL); }",
+      "relevance_score": 8
+    },
+    {
+      "method_name": "clickOnFeaturedOffers",
+      "class_name": "ShopPage",
+      "code": "async clickOnFeaturedOffers() { await this.prepareForClickingAndClick(this.featuredOffers); }",
+      "relevance_score": 8
+    },
+    {
+      "method_name": "clickOnShopNow",
+      "class_name": "ShopPage",
+      "code": "async clickOnShopNow() { await this.btnShopNow.scrollIntoView({ block: 'center', inline: 'nearest' }); await this.btnShopNow.click(); }",
+      "relevance_score": 8
+    }
+  ],
+  "relevant_selectors": [
+    {
+      "selector_name": "featuredOffers",
+      "selector_value": "h4=Offers you won't want to miss",
+      "usage_context": "Used in clickOnFeaturedOffers method"
+    },
+    {
+      "selector_name": "btnShopNow",
+      "selector_value": "#btn-shop-now",
+      "usage_context": "Used in clickOnShopNow method"
+    }
+  ],
+  "execution_order": [
+    "Given I am on the shop page",
+    "When I click on merchant tile button",
+    "When I click on Shop now",
+    "Then I verify cashrewards login page is displayed"
+  ]
+}
