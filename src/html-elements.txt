@@ -1,0 +1,6 @@
+//*[@id="__next"]/main/div/div/div[3]/div/div[1]/h4
+
+export TEST_URL="https://www.uat.aws.cashrewards.com.au/Shop"
+export LOGIN_URL="https://www.uat.aws.cashrewards.com.au/account/login"
+export NODE_PATH="$(pwd)/node_modules"
+export PATH="$(pwd)/node_modules/.bin:$PATH"

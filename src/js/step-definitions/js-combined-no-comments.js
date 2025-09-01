@@ -1,4 +1,4 @@
-export default class Page {
+class Page {
 
     async open(path) {
 

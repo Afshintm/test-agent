@@ -403,7 +403,7 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
 
         import shutil
         project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "."))
-        print("Using project root:", project_root)
+        
         tmpdir = os.path.abspath(os.path.join(project_root, "wdio_work"))
 
         print("Using temporary directory:", tmpdir)
@@ -418,7 +418,7 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
         wdio_conf = r'''
             exports.config = {
             runner: 'local',
-            specs: ['./features/**/*.feature'],
+            specs: ['./wdio_work/features/**/*.feature'],
             maxInstances: 1,
             capabilities: [{
                 browserName: 'chrome',
@@ -429,12 +429,12 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
             logLevel: 'info',
             framework: 'cucumber',
             cucumberOpts: {
-                require: ['./step-definitions/steps.js'],
+                require: ['./wdio_work/step-definitions/steps.js'],
                 timeout: 120000
             },
             services: ['chromedriver'],
             reporters: ['spec', ['json', {
-                outputDir: './',
+                outputDir: './wdio_work/',
                 outputFileFormat: function(opts) {
                 return `wdio-results-${opts.cid}.json`;
                 }
@@ -458,9 +458,10 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
             "Feature: Shop",
             "  Test Automation for Shop",
             "",
-            "  @ShopOffersLoggedin",
-            "  Scenario: Logged in user can access stores and offers via Shop page",
+            "  @ShopOffersLoggedout @LoggedoutUsers",
+            "  Scenario: Logged out user clicks on merchant tile and click shop now, redirected to log in page",
         ]
+
         for step in exec_order:
             feature_lines.append(f"    {step}")
 
@@ -572,6 +573,7 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
         # Use absolute paths and run from the project root (so node_modules is found)
         abs_conf = os.path.join(tmpdir, "wdio.conf.js")
         abs_spec = os.path.join(tmpdir, "features", "test.feature")
+
         cmd = ["npx", "wdio", "run", abs_conf, "--spec", abs_spec]
 
         # Help module resolution on Windows
@@ -581,15 +583,36 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
             env.get("PATH", "")
         ])
 
+        # Optional diagnostics: ensure the executable is found
+        # Define npx_cmd BEFORE using it and prepare a robust fallback
+        import shutil
+        npx_cmd = "npx.cmd" if os.name == "nt" else "npx"
+        wdio_cli = os.path.join(project_root, "node_modules", "@wdio", "cli", "bin", "wdio.js")
+        npx_path = shutil.which(npx_cmd, path=os.pathsep.join([
+            os.path.join(project_root, "node_modules", ".bin"),
+            os.environ.get("PATH", "")
+        ]))
+
+        # Build the command (prefer npx if available, else use node + wdio.js)
+        if npx_path:
+            cmd = [npx_cmd, "wdio", "run", abs_conf, "--spec", abs_spec]
+        else:
+            cmd = ["node", wdio_cli, "run", abs_conf, "--spec", abs_spec]
+
+        print("Using project root:", project_root)
+        print("wdio.conf exists:", os.path.exists(abs_conf))
+        print("feature exists:", os.path.exists(abs_spec))
+        print("which npx:", npx_path)
+        print("Running command:", " ".join(cmd))
+
         result = subprocess.run(
             cmd,
-            cwd=project_root,              # run from repo root, not tmpdir
+            cwd=project_root,              
             env=env,
             capture_output=True,
             text=True,
-            timeout=1000
+            timeout=20000
         )
-
 
         # 6) Parse results
         json_results = []
@@ -702,7 +725,6 @@ def execute_tests(state: Dict) -> Dict:
             "error": str(e)
         }
         return state
-# ...existing code...
 
 def craft_response(state: Dict) -> Dict:
     """
@@ -879,29 +901,30 @@ def main():
         loop_max_iter=5
     )
     agent_state['query'] ="""
-    @RegressionTests @ShopOffersFeature
-    Feature: Shop
+        @RegressionTests @ShopOffersFeature
+        Feature: Shop
         Test Automation for Shop
 
-    @ShopOffersLoggedin
-    Scenario: Logged in user can access stores and offers via Shop page
-        Given I am on the shop page
-        When I click on merchant tile button
-        When I click on Shop now
-        Then I verify cashrewards login page is displayed
+        @ShopOffersLoggedout @LoggedoutUsers
+        Scenario: Logged out user clicks on merchant tile and click shop now, redirected to log in page
+            Given I am on the shop page
+            When I click on merchant tile button
+            When I click on Shop now
+            Then I verify cashrewards login page is displayed
     """
 
     # agent_state = analyze_website(agent_state)
     # agent_state = find_relevant_js_code_for_test_scenario(agent_state, 'js/step-definitions/js-combined-no-comments.js')
     # json.dump(agent_state['relevant_js_code'], open("relevant_js_code.json", "w"), indent=2)
     # agent_state = execute_tests(agent_state)
+    # agent_state = craft_response(agent_state)
 
     agent_state = read_json_file_as_json_object("agent_state.json")
 
     temp_relevant_js_code = agent_state['relevant_js_code']
     # print("Relevant JS Code:", json.dumps(temp_relevant_js_code, indent=2))
 
-    raw = _webdriverio_runner_impl(temp_relevant_js_code, agent_state['url'])
+    raw = _webdriverio_runner_impl(temp_relevant_js_code, agent_state['url'], agent_state['login_url'])
     agent_state["test_execution_result"] = json.loads(raw)
     
     json.dump(agent_state, open("agent_state_result.json", "w"), indent=2)

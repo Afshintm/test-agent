@@ -1,7 +1,7 @@
 
             exports.config = {
             runner: 'local',
-            specs: ['./features/**/*.feature'],
+            specs: ['./wdio_work/features/**/*.feature'],
             maxInstances: 1,
             capabilities: [{
                 browserName: 'chrome',
@@ -12,12 +12,12 @@
             logLevel: 'info',
             framework: 'cucumber',
             cucumberOpts: {
-                require: ['./step-definitions/steps.js'],
+                require: ['./wdio_work/step-definitions/steps.js'],
                 timeout: 120000
             },
             services: ['chromedriver'],
             reporters: ['spec', ['json', {
-                outputDir: './',
+                outputDir: './wdio_work/',
                 outputFileFormat: function(opts) {
                 return `wdio-results-${opts.cid}.json`;
                 }
