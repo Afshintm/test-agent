@@ -569,10 +569,6 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
         if login_url:
             env["LOGIN_URL"] = login_url
 
-        # Use npx to run in the temp folder. Assumes dependencies installed at workspace level.
-        # cmd = ["npx", "wdio", "run", "wdio.conf.js", "--spec", "./features/test.feature"]
-        # result = subprocess.run(cmd, cwd=tmpdir, env=env, capture_output=True, text=True, timeout=300)
-
         # Use absolute paths and run from the project root (so node_modules is found)
         abs_conf = os.path.join(tmpdir, "wdio.conf.js")
         abs_spec = os.path.join(tmpdir, "features", "test.feature")
@@ -591,7 +587,7 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
             env=env,
             capture_output=True,
             text=True,
-            timeout=300
+            timeout=1000
         )
 
 
