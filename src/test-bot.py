@@ -400,230 +400,261 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
     """
     try:
         print("Running WebdriverIO tests...")
-        with TemporaryDirectory(prefix="wdio_tmp_") as tmpdir:
-            # 1) Create minimal WDIO config (CJS)
-            wdio_conf = r'''
-                exports.config = {
-                runner: 'local',
-                specs: ['./features/**/*.feature'],
-                maxInstances: 1,
-                capabilities: [{
-                    browserName: 'chrome',
-                    'goog:chromeOptions': {
-                    args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1920,1080']
-                    }
-                }],
-                logLevel: 'info',
-                framework: 'cucumber',
-                cucumberOpts: {
-                    require: ['./step-definitions/steps.js'],
-                    timeout: 120000
-                },
-                services: ['chromedriver'],
-                reporters: ['spec', ['json', {
-                    outputDir: './',
-                    outputFileFormat: function(opts) {
-                    return `wdio-results-${opts.cid}.json`;
-                    }
-                }]]
-                };
-                '''
-            os.makedirs(os.path.join(tmpdir, "features"), exist_ok=False)
-            os.makedirs(os.path.join(tmpdir, "step-definitions"), exist_ok=False)
 
-            with open(os.path.join(tmpdir, "wdio.conf.js"), "w", encoding="utf-8") as f:
-                f.write(wdio_conf)
-            return(json.dumps({"engine": "WebdriverIO+Cucumber", "status": "SETUP_OK"}))
+        import shutil
+        project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "."))
+        print("Using project root:", project_root)
+        tmpdir = os.path.abspath(os.path.join(project_root, "wdio_work"))
 
-            # 2) Build the Feature file from execution_order
-            exec_order = relevant_js_code.get("execution_order", []) or [
-                "Given I am on the shop page",
-                "When I click on merchant tile button",
-                "When I click on Shop now",
-                "Then I verify cashrewards login page is displayed"
-            ]
+        print("Using temporary directory:", tmpdir)
 
-            feature_lines = [
-                "@RegressionTests @ShopOffersFeature",
-                "Feature: Shop",
-                "  Test Automation for Shop",
-                "",
-                "  @ShopOffersLoggedin",
-                "  Scenario: Logged in user can access stores and offers via Shop page",
-            ]
-            for step in exec_order:
-                feature_lines.append(f"    {step}")
+        # Optional: start clean each run
+        if os.path.exists(tmpdir):
+            shutil.rmtree(tmpdir)
+        os.makedirs(os.path.join(tmpdir, "features"), exist_ok=True)
+        os.makedirs(os.path.join(tmpdir, "step-definitions"), exist_ok=True)
 
-            with open(os.path.join(tmpdir, "features", "test.feature"), "w", encoding="utf-8") as f:
-                f.write("\n".join(feature_lines) + "\n")
-
-            # 3) Build a minimal ShopPage + SharedVariables stubs from relevant_js_code
-            selectors = {s.get("selector_name"): s.get("selector_value")
-                         for s in relevant_js_code.get("relevant_selectors", [])}
-
-            featured_sel = selectors.get("featuredOffers", "h4=Offers you won't want to miss")
-            shop_now_sel = selectors.get("btnShopNow", "#btn-shop-now")
-
-            shop_page_js = '''
-            // filepath: shop.page.js (generated)
-            class ShopPage {
-            get featuredOffers() { return $('%AFEATURED%'); }
-            get btnShopNow() { return $('%SHOPNOW%'); }
-            get mobileOnlyStoreText() { 
-                // Optional element: if not present, isExisting() will be false
-                return $('#mobile-only-store-text');
-            }
-
-            async open() {
-                const target = process.env.TEST_URL || '/';
-                await browser.url(target);
-                await browser.maximizeWindow();
-            }
-
-            async clickOnFeaturedOffers() {
-                const el = this.featuredOffers;
-                await el.scrollIntoView({ block: 'center', inline: 'nearest' });
-                await el.click();
-            }
-
-            async clickOnShopNow() {
-                const el = this.btnShopNow;
-                await el.scrollIntoView({ block: 'center', inline: 'nearest' });
-                await el.click();
-            }
-            }
-
-            module.exports = new ShopPage();
-            '''.replace("%AFEATURED%", featured_sel).replace("%SHOPNOW%", shop_now_sel)
-
-            with open(os.path.join(tmpdir, "step-definitions", "shop.page.js"), "w", encoding="utf-8") as f:
-                f.write(shop_page_js)
-
-            shared_js = '''
-            // filepath: shared-variables.js (generated)
-            class VariableKeys {
-            static MERCHANT = "merchant";
-            static DEVICE = "device";
-            static BULKERRORS = "bulk_errors";
-            static COOKIES = "cookies";
-            }
-            class SharedVariables {
-            static _vars = new Map();
-            static set(key, val) { this._vars.set(key, val); }
-            static get(key) { return this._vars.get(key); }
-            }
-            module.exports = { VariableKeys, SharedVariables };
-            '''
-            with open(os.path.join(tmpdir, "step-definitions", "shared-variables.js"), "w", encoding="utf-8") as f:
-                f.write(shared_js)
-
-            # 4) Build step definitions file
-            #    - Always add a robust Given for "I am on the shop page"
-            #    - Append relevant When/Then blocks from relevant_js_code
-            steps_header = '''
-            // filepath: steps.js (generated)
-            const { Given, When, Then } = require('@wdio/cucumber-framework');
-            const chai = require('chai');
-            const ShopPage = require('./shop.page');
-            const { VariableKeys, SharedVariables } = require('./shared-variables');
-
-            // Robust Given matching your scenario text exactly:
-            Given(/^I am on the shop page$/, async () => {
-            await ShopPage.open();
-            });
+        # 1) Create minimal WDIO config (CJS)
+        wdio_conf = r'''
+            exports.config = {
+            runner: 'local',
+            specs: ['./features/**/*.feature'],
+            maxInstances: 1,
+            capabilities: [{
+                browserName: 'chrome',
+                'goog:chromeOptions': {
+                args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1920,1080']
+                }
+            }],
+            logLevel: 'info',
+            framework: 'cucumber',
+            cucumberOpts: {
+                require: ['./step-definitions/steps.js'],
+                timeout: 120000
+            },
+            services: ['chromedriver'],
+            reporters: ['spec', ['json', {
+                outputDir: './',
+                outputFileFormat: function(opts) {
+                return `wdio-results-${opts.cid}.json`;
+                }
+            }]]
+            };
             '''
 
-            # Filter and include only executable step blocks (skip class methods)
-            def pick_steps(items: List[Dict], types: Optional[List[str]] = None) -> List[str]:
-                out = []
-                for x in items or []:
-                    if types and x.get("step_type") not in types:
-                        continue
-                    code = (x.get("code") or "").strip()
-                    if not code:
-                        continue
-                    # Ensure they start with Given/When/Then( ... ) not "async foo()"
-                    if code.startswith("Given(") or code.startswith("When(") or code.startswith("Then("):
-                        out.append(code if code.endswith(");") else (code + ";"))
-                return out
+        with open(os.path.join(tmpdir, "wdio.conf.js"), "w", encoding="utf-8") as f:
+            f.write(wdio_conf)
 
-            step_blocks = []
-            step_blocks.extend(pick_steps(relevant_js_code.get("relevant_step_definitions", []), types=["When", "Then"]))
+        # 2) Build the Feature file from execution_order
+        exec_order = relevant_js_code.get("execution_order", []) or [
+            "Given I am on the shop page",
+            "When I click on merchant tile button",
+            "When I click on Shop now",
+            "Then I verify cashrewards login page is displayed"
+        ]
 
-            steps_js = steps_header + "\n\n" + "\n\n".join(step_blocks) + "\n"
-            with open(os.path.join(tmpdir, "step-definitions", "steps.js"), "w", encoding="utf-8") as f:
-                f.write(steps_js)
+        feature_lines = [
+            "@RegressionTests @ShopOffersFeature",
+            "Feature: Shop",
+            "  Test Automation for Shop",
+            "",
+            "  @ShopOffersLoggedin",
+            "  Scenario: Logged in user can access stores and offers via Shop page",
+        ]
+        for step in exec_order:
+            feature_lines.append(f"    {step}")
 
-            # 5) Run WDIO
-            env = os.environ.copy()
-            env["TEST_URL"] = url or ""
-            if login_url:
-                env["LOGIN_URL"] = login_url
+        with open(os.path.join(tmpdir, "features", "test.feature"), "w", encoding="utf-8") as f:
+            f.write("\n".join(feature_lines) + "\n")
 
-            # Use npx to run in the temp folder. Assumes dependencies installed at workspace level.
-            cmd = ["npx", "wdio", "run", "wdio.conf.js", "--spec", "./features/test.feature"]
-            result = subprocess.run(cmd, cwd=tmpdir, env=env, capture_output=True, text=True, timeout=300)
+        # 3) Build a minimal ShopPage + SharedVariables stubs from relevant_js_code
+        selectors = {s.get("selector_name"): s.get("selector_value")
+                     for s in relevant_js_code.get("relevant_selectors", [])}
 
-            # 6) Parse results
-            json_results = []
-            for fp in glob.glob(os.path.join(tmpdir, "wdio-results-*.json")):
-                try:
-                    with open(fp, "r", encoding="utf-8") as jf:
-                        data = json.load(jf)
-                        json_results.append(data)
-                except Exception:
-                    pass
+        featured_sel = selectors.get("featuredOffers", "h4=Offers you won't want to miss")
+        shop_now_sel = selectors.get("btnShopNow", "#btn-shop-now")
 
-            def summarize_from_json(json_runs: List[Dict]) -> Dict:
-                scenarios = 0
-                passed = 0
-                failed = 0
-                details = []
-                for run in json_runs:
-                    # Reporter format differs by version; try standard fields:
-                    suites = run.get("suites") or []
-                    for suite in suites:
-                        for test in suite.get("tests", []):
-                            scenarios += 1
-                            state = test.get("state") or test.get("pass") and "passed" or "failed"
-                            if state == "passed":
-                                passed += 1
-                            else:
-                                failed += 1
-                            details.append({
-                                "title": test.get("title"),
-                                "state": state,
-                                "duration": test.get("duration"),
-                                "error": test.get("error")
-                            })
-                status = "PASSED" if failed == 0 else "FAILED"
-                return {
-                    "engine": "WebdriverIO+Cucumber",
-                    "status": status,
-                    "total": scenarios,
-                    "passed": passed,
-                    "failed": failed,
-                    "details": details
-                }
+        shop_page_js = '''
+        // filepath: shop.page.js (generated)
+        class ShopPage {
+        get featuredOffers() { return $("%AFEATURED%"); }
+        get btnShopNow() { return $('%SHOPNOW%'); }
+        get mobileOnlyStoreText() { 
+            // Optional element: if not present, isExisting() will be false
+            return $('#mobile-only-store-text');
+        }
 
-            if json_results:
-                summary = summarize_from_json(json_results)
-            else:
-                # Fallback: use return code + stdout
-                status = "PASSED" if result.returncode == 0 else "FAILED"
-                summary = {
-                    "engine": "WebdriverIO+Cucumber",
-                    "status": status,
-                    "total": None,
-                    "passed": None,
-                    "failed": None,
-                    "details": [],
-                    "stdout_tail": result.stdout[-2000:],
-                    "stderr_tail": result.stderr[-2000:]
-                }
+        async open() {
+            const target = process.env.TEST_URL || '/';
+            await browser.url(target);
+            await browser.maximizeWindow();
+        }
 
-            summary["return_code"] = result.returncode
-            return json.dumps(summary)
+        async clickOnFeaturedOffers() {
+            const el = this.featuredOffers;
+            await el.scrollIntoView({ block: 'center', inline: 'nearest' });
+            await el.click();
+        }
+
+        async clickOnShopNow() {
+            const el = this.btnShopNow;
+            await el.scrollIntoView({ block: 'center', inline: 'nearest' });
+            await el.click();
+        }
+        }
+
+        module.exports = new ShopPage();
+        '''.replace("%AFEATURED%", featured_sel).replace("%SHOPNOW%", shop_now_sel)
+
+        with open(os.path.join(tmpdir, "step-definitions", "shop.page.js"), "w", encoding="utf-8") as f:
+            f.write(shop_page_js)
+
+        shared_js = '''
+        // filepath: shared-variables.js (generated)
+        class VariableKeys {
+        static MERCHANT = "merchant";
+        static DEVICE = "device";
+        static BULKERRORS = "bulk_errors";
+        static COOKIES = "cookies";
+        }
+        class SharedVariables {
+        static _vars = new Map();
+        static set(key, val) { this._vars.set(key, val); }
+        static get(key) { return this._vars.get(key); }
+        }
+        module.exports = { VariableKeys, SharedVariables };
+        '''
+        with open(os.path.join(tmpdir, "step-definitions", "shared-variables.js"), "w", encoding="utf-8") as f:
+            f.write(shared_js)
+        
+        # 4) Build step definitions file
+        #    - Always add a robust Given for "I am on the shop page"
+        #    - Append relevant When/Then blocks from relevant_js_code
+        steps_header = '''
+        // filepath: steps.js (generated)
+        const { Given, When, Then } = require('@wdio/cucumber-framework');
+        const chai = require('chai');
+        const ShopPage = require('./shop.page');
+        const { VariableKeys, SharedVariables } = require('./shared-variables');
+
+        // Robust Given matching your scenario text exactly:
+        Given(/^I am on the shop page$/, async () => {
+        await ShopPage.open();
+        });
+        '''
+        # Filter and include only executable step blocks (skip class methods)
+        def pick_steps(items: List[Dict], types: Optional[List[str]] = None) -> List[str]:
+            out = []
+            for x in items or []:
+                if types and x.get("step_type") not in types:
+                    continue
+                code = (x.get("code") or "").strip()
+                if not code:
+                    continue
+                # Ensure they start with Given/When/Then( ... ) not "async foo()"
+                if code.startswith("Given(") or code.startswith("When(") or code.startswith("Then("):
+                    out.append(code if code.endswith(");") else (code + ";"))
+            return out
+
+        step_blocks = []
+        step_blocks.extend(pick_steps(relevant_js_code.get("relevant_step_definitions", []), types=["When", "Then"]))
+
+        steps_js = steps_header + "\n\n" + "\n\n".join(step_blocks) + "\n"
+        with open(os.path.join(tmpdir, "step-definitions", "steps.js"), "w", encoding="utf-8") as f:
+            f.write(steps_js)
+
+        # 5) Run WDIO
+        env = os.environ.copy()
+        env["TEST_URL"] = url or ""
+        if login_url:
+            env["LOGIN_URL"] = login_url
+
+        # Use npx to run in the temp folder. Assumes dependencies installed at workspace level.
+        # cmd = ["npx", "wdio", "run", "wdio.conf.js", "--spec", "./features/test.feature"]
+        # result = subprocess.run(cmd, cwd=tmpdir, env=env, capture_output=True, text=True, timeout=300)
+
+        # Use absolute paths and run from the project root (so node_modules is found)
+        abs_conf = os.path.join(tmpdir, "wdio.conf.js")
+        abs_spec = os.path.join(tmpdir, "features", "test.feature")
+        cmd = ["npx", "wdio", "run", abs_conf, "--spec", abs_spec]
+
+        # Help module resolution on Windows
+        env["NODE_PATH"] = os.path.join(project_root, "node_modules")
+        env["PATH"] = os.pathsep.join([
+            os.path.join(project_root, "node_modules", ".bin"),
+            env.get("PATH", "")
+        ])
+
+        result = subprocess.run(
+            cmd,
+            cwd=project_root,              # run from repo root, not tmpdir
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=300
+        )
+
+
+        # 6) Parse results
+        json_results = []
+        for fp in glob.glob(os.path.join(tmpdir, "wdio-results-*.json")):
+            try:
+                with open(fp, "r", encoding="utf-8") as jf:
+                    data = json.load(jf)
+                    json_results.append(data)
+            except Exception:
+                pass
+
+        def summarize_from_json(json_runs: List[Dict]) -> Dict:
+            scenarios = 0
+            passed = 0
+            failed = 0
+            details = []
+            for run in json_runs:
+                # Reporter format differs by version; try standard fields:
+                suites = run.get("suites") or []
+                for suite in suites:
+                    for test in suite.get("tests", []):
+                        scenarios += 1
+                        state = test.get("state") or test.get("pass") and "passed" or "failed"
+                        if state == "passed":
+                            passed += 1
+                        else:
+                            failed += 1
+                        details.append({
+                            "title": test.get("title"),
+                            "state": state,
+                            "duration": test.get("duration"),
+                            "error": test.get("error")
+                        })
+            status = "PASSED" if failed == 0 else "FAILED"
+            return {
+                "engine": "WebdriverIO+Cucumber",
+                "status": status,
+                "total": scenarios,
+                "passed": passed,
+                "failed": failed,
+                "details": details
+            }
+
+        if json_results:
+            summary = summarize_from_json(json_results)
+        else:
+            # Fallback: use return code + stdout
+            status = "PASSED" if result.returncode == 0 else "FAILED"
+            summary = {
+                "engine": "WebdriverIO+Cucumber",
+                "status": status,
+                "total": None,
+                "passed": None,
+                "failed": None,
+                "details": [],
+                "stdout_tail": result.stdout[-2000:],
+                "stderr_tail": result.stderr[-2000:]
+            }
+
+        summary["return_code"] = result.returncode
+        return json.dumps(summary)
 
     except Exception as e:
         return json.dumps({
@@ -631,14 +662,6 @@ def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Option
             "status": "ERROR",
             "error": str(e)
         })
-
-# Expose a LangChain Structured Tool around the implementation
-# webdriverio_runner_tool = StructuredTool.from_function(
-#     func=_webdriverio_runner_impl,
-#     name="webdriverio_runner_tool",
-#     description="Runs WebdriverIO+Cucumber steps against a URL and returns structured results.",
-#     args_schema=WDIOArgs,
-# )
 
 def execute_tests(state: Dict) -> Dict:
     """
@@ -872,12 +895,20 @@ def main():
         Then I verify cashrewards login page is displayed
     """
 
-    agent_state = analyze_website(agent_state)
-    agent_state = find_relevant_js_code_for_test_scenario(agent_state, 'js/step-definitions/js-combined-no-comments.js')
+    # agent_state = analyze_website(agent_state)
+    # agent_state = find_relevant_js_code_for_test_scenario(agent_state, 'js/step-definitions/js-combined-no-comments.js')
     # json.dump(agent_state['relevant_js_code'], open("relevant_js_code.json", "w"), indent=2)
-    # json.dump(agent_state, open("agent_state.json", "w"), indent=2)
-    # _webdriverio_runner_impl(agent_state['relevant_js_code'], agent_state['url'])
-    agent_state = execute_tests(agent_state)
+    # agent_state = execute_tests(agent_state)
+
+    agent_state = read_json_file_as_json_object("agent_state.json")
+
+    temp_relevant_js_code = agent_state['relevant_js_code']
+    # print("Relevant JS Code:", json.dumps(temp_relevant_js_code, indent=2))
+
+    raw = _webdriverio_runner_impl(temp_relevant_js_code, agent_state['url'])
+    agent_state["test_execution_result"] = json.loads(raw)
+    
+    json.dump(agent_state, open("agent_state_result.json", "w"), indent=2)
 
 if __name__ == "__main__":
     main()

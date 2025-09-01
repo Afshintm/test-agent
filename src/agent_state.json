@@ -1,0 +1,177 @@
+{
+  "url": "https://www.uat.aws.cashrewards.com.au/Shop",
+  "login_url": "https://www.uat.aws.cashrewards.com.au/account/login",
+  "query": "\n    @RegressionTests @ShopOffersFeature\n    Feature: Shop\n        Test Automation for Shop\n\n    @ShopOffersLoggedin\n    Scenario: Logged in user can access stores and offers via Shop page\n        Given I am on the shop page\n        When I click on merchant tile button\n        When I click on Shop now\n        Then I verify cashrewards login page is displayed\n    ",
+  "analysis": {
+    "status_code": 200,
+    "response_time": 0.24642,
+    "content_length": 93004,
+    "has_forms": false,
+    "has_buttons": false,
+    "has_links": false,
+    "has_images": false
+  },
+  "analysis_result": {
+    "url": "https://www.uat.aws.cashrewards.com.au/Shop",
+    "status": 200,
+    "content": {
+      "doctype": "html",
+      "language": "en",
+      "head": {
+        "base": {
+          "href": "/"
+        },
+        "meta": {
+          "charset": "utf-8",
+          "viewport": "width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=0",
+          "apple-itunes-app": "app-id=1435807627",
+          "og_image": "https://cdn.cashrewards.com/images/Cashrewards_Purple.png",
+          "og_type": "product",
+          "og_url": "https://www.uat.aws.cashrewards.com.au/Shop",
+          "og_site_name": "Cashrewards",
+          "og_title": "Online cashback offers & deals 2025 | Cashrewards",
+          "og_description": "Australia best online cashback offers, deals, vouchers & promo codes from over 1,200 retailers & start saving today. Why wouldn't you?"
+        },
+        "title": "Online cashback offers & deals 2025 | Cashrewards",
+        "links": {
+          "icon": [
+            {
+              "type": "image/x-icon",
+              "href": "assets/favicon/favicon.ico"
+            },
+            {
+              "type": "image/png",
+              "sizes": "32x32",
+              "href": "assets/favicon/favicon-32x32.png"
+            },
+            {
+              "type": "image/png",
+              "sizes": "16x16",
+              "href": "assets/favicon/favicon-16x16.png"
+            }
+          ],
+          "apple_touch_icon": {
+            "sizes": "180x180",
+            "href": "assets/favicon/apple-touch-icon.png"
+          },
+          "stylesheet": {
+            "href": "https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600,700,900&display=swap"
+          },
+          "canonical": {
+            "href": "https://www.uat.aws.cashrewards.com.au/shop",
+            "id": "canonical"
+          },
+          "manifest": {
+            "crossorigin": "use-credentials",
+            "href": "/manifest-staging.json"
+          }
+        },
+        "scripts": [
+          {
+            "type": "module",
+            "src": "/cr-global-header/cr-global-header.bundled.js"
+          },
+          {
+            "type": "module",
+            "src": "/cr-global-footer/cr-global-footer.bundled.js"
+          },
+          {
+            "src": "https://cdn.optimizely.com/js/22882550306.js"
+          }
+        ]
+      },
+      "ui_components": {
+        "global_header": {
+          "script": "/cr-global-header/cr-global-header.bundled.js",
+          "behavior": "Provides the global navigation and branding for the site."
+        },
+        "global_footer": {
+          "script": "/cr-global-footer/cr-global-footer.bundled.js",
+          "behavior": "Provides the global footer with site links and information."
+        },
+        "optimizely": {
+          "script": "https://cdn.optimizely.com/js/22882550306.js",
+          "behavior": "Used for A/B testing and optimizing user experience."
+        }
+      }
+    }
+  },
+  "relevant_js_code": {
+    "relevant_step_definitions": [
+      {
+        "step_type": "Given",
+        "step_text": "I am on the shop page",
+        "code": "Given('I visit the shop page using a {word}', async (deviceType) => {\n    await ShopPage.open();\n    switch (deviceType) {\n        case \"Desktop\":\n            await browser.setWindowSize(1920, 1080);\n            break;\n        case \"Tablet\":\n            await browser.setWindowSize(768, 1024);\n            break;\n        case \"Mobile\":\n            await browser.setWindowSize(320, 767);\n            break;\n    }\n});",
+        "relevance_score": 9
+      },
+      {
+        "step_type": "When",
+        "step_text": "I click on merchant tile button",
+        "code": "When(/^I click on merchant tile button$/, async () => {\n    await ShopPage.clickOnFeaturedOffers();\n});",
+        "relevance_score": 9
+      },
+      {
+        "step_type": "When",
+        "step_text": "I click on Shop now",
+        "code": "When(/^I click on Shop now$/, async () => {\n    const partialMerchantName = (await browser.getTitle()).split(' ')[0].toLowerCase();\n    SharedVariables.set(VariableKeys.MERCHANT, partialMerchantName);\n\n    const mobileOnlyStoreText = await ShopPage.mobileOnlyStoreText;\n    const mobileOnlyShop = (mobileOnlyStoreText && await mobileOnlyStoreText.isExisting());\n    let currentWindowRect;\n\n    if (mobileOnlyShop) {\n        currentWindowRect = await browser.getWindowRect();\n        await browser.setWindowRect(10, 10, 300, 600);\n    }\n\n    await ShopPage.clickOnShopNow();\n    await browser.switchToWindow((await browser.getWindowHandles())[1]);\n\n    if (mobileOnlyShop) {\n        if (currentWindowRect) {\n            await browser.setWindowRect(\n                currentWindowRect.x, currentWindowRect.y,\n                currentWindowRect.width, currentWindowRect.height\n            );\n        }\n        await browser.maximizeWindow();\n    }\n});",
+        "relevance_score": 9
+      },
+      {
+        "step_type": "Then",
+        "step_text": "I verify cashrewards login page is displayed",
+        "code": "Then(/^I verify cashrewards (.*) page is displayed$/, async (loginUrl) => {\n    await browser.pause(5000);\n    await browser.switchWindow('/login');\n    let currentUrl = await browser.getUrl();\n    chai.expect(currentUrl).to.contain(loginUrl);\n});",
+        "relevance_score": 9
+      }
+    ],
+    "relevant_page_methods": [
+      {
+        "method_name": "open",
+        "class_name": "ShopPage",
+        "code": "async open() {\n    return super.open(URL);\n}",
+        "relevance_score": 8
+      },
+      {
+        "method_name": "clickOnFeaturedOffers",
+        "class_name": "ShopPage",
+        "code": "async clickOnFeaturedOffers() {\n    await this.prepareForClickingAndClick(this.featuredOffers);\n}",
+        "relevance_score": 8
+      },
+      {
+        "method_name": "clickOnShopNow",
+        "class_name": "ShopPage",
+        "code": "async clickOnShopNow() {\n    await this.btnShopNow.scrollIntoView({ block: \"center\", inline: \"nearest\" });\n    await this.btnShopNow.click();\n}",
+        "relevance_score": 8
+      }
+    ],
+    "relevant_selectors": [
+      {
+        "selector_name": "featuredOffers",
+        "selector_value": "h4=Offers you won't want to miss",
+        "usage_context": "Used in clickOnFeaturedOffers method"
+      },
+      {
+        "selector_name": "btnShopNow",
+        "selector_value": "#btn-shop-now",
+        "usage_context": "Used in clickOnShopNow method"
+      }
+    ],
+    "execution_order": [
+      "Given I am on the shop page",
+      "When I click on merchant tile button",
+      "When I click on Shop now",
+      "Then I verify cashrewards login page is displayed"
+    ]
+  },
+  "test_execution_result": {
+    "engine": "WebdriverIO+Cucumber",
+    "status": "ERROR",
+    "error": "[WinError 183] Cannot create a file when that file already exists: 'C:\\\\Projs\\\\tests\\\\.wdio_work\\\\features'"
+  },
+  "response": "",
+  "precision_score": 0.0,
+  "groundedness_score": 0.0,
+  "groundedness_loop_count": 0,
+  "precision_loop_count": 0,
+  "groundedness_check": false,
+  "loop_max_iter": 5
+}
