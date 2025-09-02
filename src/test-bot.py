@@ -779,6 +779,194 @@ def create_workflow() -> StateGraph:
 
     return workflow
 
+
+def _webdriverio_runner_impl_new(relevant_js_code: Dict, url: str, login_url: Optional[str] = None) -> str:
+    """
+    Execute WebdriverIO + Cucumber steps extracted in relevant_js_code against the given URL.
+    Prerequisites (run once in your repo):
+      npm i -D webdriverio @wdio/cli @wdio/local-runner @wdio/cucumber-framework \
+              chromedriver wdio-chromedriver-service @wdio/spec-reporter @wdio/json-reporter chai
+
+    Args:
+        relevant_js_code: Dict with step definitions, page methods, selectors, execution_order
+        url: Target URL for testing (TEST_URL)
+        login_url: Login page URL if needed (LOGIN_URL)
+    Returns:
+        JSON string with structured test result
+    """
+    try:
+        print("Running WebdriverIO tests...")
+
+        import shutil
+        project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "."))
+        
+        tmpdir = os.path.abspath(os.path.join(project_root, "jscode"))
+
+        print("Using temporary directory:", tmpdir)
+
+        # # Optional: start clean each run
+        # if os.path.exists(tmpdir):
+        #     shutil.rmtree(tmpdir)
+        # os.makedirs(os.path.join(tmpdir, "features"), exist_ok=True)
+        # os.makedirs(os.path.join(tmpdir, "step-definitions"), exist_ok=True)
+        # os.makedirs(os.path.join(tmpdir, "pageobjects"), exist_ok=True)
+        # os.makedirs(os.path.join(tmpdir, "tools"), exist_ok=True)
+
+        # # 1) Create minimal WDIO config (CJS)
+        # wdio_conf = r'''
+        #     exports.config = {
+        #     runner: 'local',
+        #     specs: ['./jscode/features/**/*.feature'],
+        #     maxInstances: 1,
+        #     capabilities: [{
+        #         browserName: 'chrome',
+        #         'goog:chromeOptions': {
+        #         args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1920,1080']
+        #         }
+        #     }],
+        #     logLevel: 'info',
+        #     framework: 'cucumber',
+        #     cucumberOpts: {
+        #         require: ['./jscode/step-definitions/steps.js'],
+        #         timeout: 120000
+        #     },
+        #     services: ['chromedriver'],
+        #     reporters: ['spec', ['json', {
+        #         outputDir: './jscode/',
+        #         outputFileFormat: function(opts) {
+        #         return `wdio-results-${opts.cid}.json`;
+        #         }
+        #     }]]
+        #     };
+        #     '''
+
+        # with open(os.path.join(tmpdir, "wdio.conf.js"), "w", encoding="utf-8") as f:
+        #     f.write(wdio_conf)
+
+
+
+        # 2) We assume jscode includes the necessary files
+        
+
+        # 5) Run WDIO
+        env = os.environ.copy()
+        env["TEST_URL"] = 'https://www.cashrewards.com.au/shop'
+        if login_url:
+            env["LOGIN_URL"] = 'https://www.cashrewards.com.au/account/login'
+
+        # Use absolute paths and run from the project root (so node_modules is found)
+        abs_conf = os.path.join(tmpdir, "wdio.conf.js")
+        abs_spec = os.path.join(tmpdir, "features", "test.feature")
+
+        cmd = ["npx", "wdio", "run", abs_conf, "--spec", abs_spec]
+
+        # Help module resolution on Windows
+        env["NODE_PATH"] = os.path.join(project_root, "node_modules")
+        env["PATH"] = os.pathsep.join([
+            os.path.join(project_root, "node_modules", ".bin"),
+            env.get("PATH", "")
+        ])
+
+        # Optional diagnostics: ensure the executable is found
+        # Define npx_cmd BEFORE using it and prepare a robust fallback
+        import shutil
+        npx_cmd = "npx.cmd" if os.name == "nt" else "npx"
+        wdio_cli = os.path.join(project_root, "node_modules", "@wdio", "cli", "bin", "wdio.js")
+        npx_path = shutil.which(npx_cmd, path=os.pathsep.join([
+            os.path.join(project_root, "node_modules", ".bin"),
+            os.environ.get("PATH", "")
+        ]))
+
+        # Build the command (prefer npx if available, else use node + wdio.js)
+        if npx_path:
+            cmd = [npx_cmd, "wdio", "run", abs_conf, "--spec", abs_spec]
+        else:
+            cmd = ["node", wdio_cli, "run", abs_conf, "--spec", abs_spec]
+
+        print("Using project root:", project_root)
+        print("wdio.conf exists:", os.path.exists(abs_conf))
+        print("feature exists:", os.path.exists(abs_spec))
+        print("which npx:", npx_path)
+        print("Running command:", " ".join(cmd))
+
+        result = subprocess.run(
+            cmd,
+            cwd=project_root,              
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20000
+        )
+
+        # 6) Parse results
+        json_results = []
+        for fp in glob.glob(os.path.join(tmpdir, "wdio-results-*.json")):
+            try:
+                with open(fp, "r", encoding="utf-8") as jf:
+                    data = json.load(jf)
+                    json_results.append(data)
+            except Exception:
+                pass
+
+        def summarize_from_json(json_runs: List[Dict]) -> Dict:
+            scenarios = 0
+            passed = 0
+            failed = 0
+            details = []
+            for run in json_runs:
+                # Reporter format differs by version; try standard fields:
+                suites = run.get("suites") or []
+                for suite in suites:
+                    for test in suite.get("tests", []):
+                        scenarios += 1
+                        state = test.get("state") or test.get("pass") and "passed" or "failed"
+                        if state == "passed":
+                            passed += 1
+                        else:
+                            failed += 1
+                        details.append({
+                            "title": test.get("title"),
+                            "state": state,
+                            "duration": test.get("duration"),
+                            "error": test.get("error")
+                        })
+            status = "PASSED" if failed == 0 else "FAILED"
+            return {
+                "engine": "WebdriverIO+Cucumber",
+                "status": status,
+                "total": scenarios,
+                "passed": passed,
+                "failed": failed,
+                "details": details
+            }
+
+        if json_results:
+            summary = summarize_from_json(json_results)
+        else:
+            # Fallback: use return code + stdout
+            status = "PASSED" if result.returncode == 0 else "FAILED"
+            summary = {
+                "engine": "WebdriverIO+Cucumber",
+                "status": status,
+                "total": None,
+                "passed": None,
+                "failed": None,
+                "details": [],
+                "stdout_tail": result.stdout[-2000:],
+                "stderr_tail": result.stderr[-2000:]
+            }
+
+        summary["return_code"] = result.returncode
+        return json.dumps(summary)
+
+    except Exception as e:
+        return json.dumps({
+            "engine": "WebdriverIO+Cucumber",
+            "status": "ERROR",
+            "error": str(e)
+        })
+
+
 #=========================== Defining the agentic tester tool ====================#
 
 WORKFLOW_APP = create_workflow().compile()
@@ -885,8 +1073,8 @@ class TesterBot:
 def main():
     # Initialize Agent state
     agent_state = AgentState(
-        url="https://www.uat.aws.cashrewards.com.au/Shop",
-        login_url="https://www.uat.aws.cashrewards.com.au/account/login",
+        url="https://www.cashrewards.com.au/shop",
+        login_url="https://www.cashrewards.com.au/account/login",
         query="",
         analysis={},
         analysis_result={},
@@ -924,7 +1112,7 @@ def main():
     temp_relevant_js_code = agent_state['relevant_js_code']
     # print("Relevant JS Code:", json.dumps(temp_relevant_js_code, indent=2))
 
-    raw = _webdriverio_runner_impl(temp_relevant_js_code, agent_state['url'], agent_state['login_url'])
+    raw = _webdriverio_runner_impl_new(temp_relevant_js_code, agent_state['url'], agent_state['login_url'])
     agent_state["test_execution_result"] = json.loads(raw)
     
     json.dump(agent_state, open("agent_state_result.json", "w"), indent=2)

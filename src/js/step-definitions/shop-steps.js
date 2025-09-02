@@ -4,7 +4,6 @@ import Header from '../pageobjects/header.page.js';
 import Footer from '../pageobjects/footer.page.js'
 import { SharedVariables, VariableKeys } from '../tools/shared-variables.js';
 import { bulkTryCatchIsDisplayed } from '../tools/bulk-try-catch-isdisplayed.js';
-import screenshoter from '../tools/screenshoter.js';
 
 const carouselTitle = {
     "Featured Offers": "featured-offers-carousel",
