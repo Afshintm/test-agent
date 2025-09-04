@@ -59,12 +59,6 @@ pythonagent = AIWebTestingAgent("your_llm_api_endpoint", "your_llm_api_key","you
 result = await agent.test_website("https://www.cashrewards.com.au/account/login")
 The agent will automatically generate tests, run them, analyze failures, and provide AI-generated solutions.
 
-<<<<<<< HEAD
-Usage Example:
-pythonagent = AIWebTestingAgent(ai_api_key="your-key")
-result = await agent.test_website("https://yoursite.com")
-The agent will automatically generate tests, run them, analyze failures, and provide AI-generated solutions.
-=======
 ### How to run locally
 - Create a python environment
 ```
@@ -84,4 +78,11 @@ pip install -r requirements.txt
 ```
 python t_agent.py
 ```
->>>>>>> 2c11381f98257f89680db4b7f6c583a29beafa1c
+
+
+### How to run dry run 
+```
+cd src
+./setup.sh
+npx wdio run "/c/Projs/tests/src/jscode/wdio.conf.js" --spec "/c/Projs/tests/src/jscode/features/test.feature"
+```
