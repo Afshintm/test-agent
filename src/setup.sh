@@ -1,8 +1,5 @@
-//*[@id="__next"]/main/div/div/div[3]/div/div[1]/h4
-
 export TEST_URL="https://www.cashrewards.com.au/shop"
 export LOGIN_URL="https://www.cashrewards.com.au/account/login"
 export NODE_PATH="$(pwd)/node_modules"
 export PATH="$(pwd)/node_modules/.bin:$PATH"
 
-npx wdio run "/c/Projs/tests/src/jscode/wdio.conf.js" --spec "/c/Projs/tests/src/jscode/features/test.feature"

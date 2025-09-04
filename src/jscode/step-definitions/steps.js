@@ -25,7 +25,7 @@ When(/^I click on merchant tile button$/, async () => {
 
 When(/^I click on Shop now$/, async () => {
 
-    ShopPage.waitForPageLoad(10000);
+    ShopPage.waitForPageLoad(5000);
     
     // In order to check if we click through to the correct merchant
     // we try to guess the merchant domain name from the merchant name
