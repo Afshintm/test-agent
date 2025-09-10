@@ -373,18 +373,18 @@ def extract_code_manually(js_content: str, bdd_scenario: str) -> Dict:
 
 # use LangChain decorator way to define a tool
 class WDIOArgs(BaseModel):
-    relevant_js_code: Dict
+    js_code_folder: str
     url: str
     login_url: Optional[str] = None
 
 @tool("webdriverio_runner_tool", args_schema=WDIOArgs)
-def webdriverio_runner_tool(relevant_js_code: Dict, url: str, login_url: Optional[str] = None) -> str:
-    """Runs WebdriverIO+Cucumber steps against the given URL and returns a structured JSON result."""
-    return _webdriverio_runner_impl(relevant_js_code, url, login_url)
+def webdriverio_runner_tool(js_code_folder: str, url: str, login_url: Optional[str] = None) -> str:
+    """Runs WebdriverIO+Cucumber JavaScript code provided in js_code_folder against the given URL and returns a structured JSON result."""
+    return _webdriverio_runner_impl(js_code_folder, url, login_url)
 # use LangChain decorator way to define a tool
 
 # Keep the heavy implementation in a plain function so you can call it directly if needed.
-def _webdriverio_runner_impl(relevant_js_code: Dict, url: str, login_url: Optional[str] = None) -> str:
+def _webdriverio_runner_impl_old(relevant_js_code: Dict, url: str, login_url: Optional[str] = None) -> str:
     """
     Execute WebdriverIO + Cucumber steps extracted in relevant_js_code against the given URL.
     Prerequisites (run once in your repo):
@@ -780,79 +780,47 @@ def create_workflow() -> StateGraph:
     return workflow
 
 
-def _webdriverio_runner_impl_new(relevant_js_code: Dict, url: str, login_url: Optional[str] = None) -> str:
+def webdriverio_runner_impl(js_code_folder: str, url: str, login_url: Optional[str] = None) -> str:
     """
-    Execute WebdriverIO + Cucumber steps extracted in relevant_js_code against the given URL.
+    Execute WebdriverIO + Cucumber steps in js_code_folder against the given URL.
     Prerequisites (run once in your repo):
       npm i -D webdriverio @wdio/cli @wdio/local-runner @wdio/cucumber-framework \
               chromedriver wdio-chromedriver-service @wdio/spec-reporter @wdio/json-reporter chai
 
     Args:
-        relevant_js_code: Dict with step definitions, page methods, selectors, execution_order
+        js_code_folder: Path to the folder containing the JS code
         url: Target URL for testing (TEST_URL)
         login_url: Login page URL if needed (LOGIN_URL)
     Returns:
         JSON string with structured test result
     """
     try:
+        if not os.path.exists(js_code_folder):
+            raise ValueError(f"js_code_folder '{js_code_folder}' does not exist")
+        if url is None or url.strip() == "":
+            raise ValueError("A valid 'url' must be provided")
+
         print("Running WebdriverIO tests...")
 
         import shutil
         project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "."))
         
-        tmpdir = os.path.abspath(os.path.join(project_root, "jscode"))
+        tmpdir = os.path.abspath(os.path.join(project_root, js_code_folder))
 
         print("Using temporary directory:", tmpdir)
 
-        # # Optional: start clean each run
-        # if os.path.exists(tmpdir):
-        #     shutil.rmtree(tmpdir)
-        # os.makedirs(os.path.join(tmpdir, "features"), exist_ok=True)
-        # os.makedirs(os.path.join(tmpdir, "step-definitions"), exist_ok=True)
-        # os.makedirs(os.path.join(tmpdir, "pageobjects"), exist_ok=True)
-        # os.makedirs(os.path.join(tmpdir, "tools"), exist_ok=True)
+        # Step 1 - We assume js_code_folder includes the necessary files and it is expected to contain:
+        # 1) wdio.conf.js
+        # 2) features/ (with .feature files)  
+        # 3) step-definitions/ (with steps.js step definition file)
+        # 4) pageobjects/ (with .js page object files)
+        # 5) tools/ (optional helper .js files)   
 
-        # # 1) Create minimal WDIO config (CJS)
-        # wdio_conf = r'''
-        #     exports.config = {
-        #     runner: 'local',
-        #     specs: ['./jscode/features/**/*.feature'],
-        #     maxInstances: 1,
-        #     capabilities: [{
-        #         browserName: 'chrome',
-        #         'goog:chromeOptions': {
-        #         args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1920,1080']
-        #         }
-        #     }],
-        #     logLevel: 'info',
-        #     framework: 'cucumber',
-        #     cucumberOpts: {
-        #         require: ['./jscode/step-definitions/steps.js'],
-        #         timeout: 120000
-        #     },
-        #     services: ['chromedriver'],
-        #     reporters: ['spec', ['json', {
-        #         outputDir: './jscode/',
-        #         outputFileFormat: function(opts) {
-        #         return `wdio-results-${opts.cid}.json`;
-        #         }
-        #     }]]
-        #     };
-        #     '''
-
-        # with open(os.path.join(tmpdir, "wdio.conf.js"), "w", encoding="utf-8") as f:
-        #     f.write(wdio_conf)
-
-
-
-        # 2) We assume jscode includes the necessary files
-        
-
-        # 5) Run WDIO
+        # Step 2- Run WDIO
         env = os.environ.copy()
-        env["TEST_URL"] = 'https://www.cashrewards.com.au/shop'
+        env["TEST_URL"] = url
         if login_url:
-            env["LOGIN_URL"] = 'https://www.cashrewards.com.au/account/login'
+            env["LOGIN_URL"] = login_url
 
         # Use absolute paths and run from the project root (so node_modules is found)
         abs_conf = os.path.join(tmpdir, "wdio.conf.js")
@@ -1112,7 +1080,7 @@ def main():
     temp_relevant_js_code = agent_state['relevant_js_code']
     # print("Relevant JS Code:", json.dumps(temp_relevant_js_code, indent=2))
 
-    raw = _webdriverio_runner_impl_new(temp_relevant_js_code, agent_state['url'], agent_state['login_url'])
+    raw = _webdriverio_runner_impl_new('jscode', agent_state['url'], agent_state['login_url'])
     agent_state["test_execution_result"] = json.loads(raw)
     
     json.dump(agent_state, open("agent_state_result.json", "w"), indent=2)
