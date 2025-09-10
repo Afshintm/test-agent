@@ -1,0 +1,80 @@
+Interview Questions:
+
+BE: 
+1. OAuth and OpenID connect/SSO how it works and where do you store keys.
+2. what are the flow in OAuth implicit flow etc
+3. Explain DI and each of life cycles and where they are used.
+4. What is Entity Framework Core, and how does it simplify database access in a .NET application
+5. How would you optimize the performance of a slow SQL query or database operation in a .NET application using SQL Server?
+6. When and why would you use a Stored Procedure in SQL Server instead of executing raw queries from your application code or using an ORM
+7. Explain clean architecture and what goes in each layer.
+8. What is Azure AD B2C, and how does it differ from the regular Azure AD (Active Directory)?
+9. How to secure an API end point.
+10. Top 10 OWASP
+11. Explain the event driven architecture.
+12. What are the ways in which microservices communicate with each other.
+13. Design a scalable BE to handle a shopping site with "catalogue, order, payment and tracking" that can handle millions of concurrent connections.
+14. What are middlewares in .Net
+15. Explain generics and delegates
+16. What are the differences between IEnumerable and IQueryable? 
+17. I want to design a logic for giving discount to the items in cart. Create the interfaces, classes and how will you put a logic 
+	a. for buy 1 get one free
+	b. seasonal discount
+	c. If 1 bottle of a drink is free on purchase of 2, write a test case to find the total price when I buy 11 bottles
+	d. explain what design patterns you will use etc
+18. Explain c# parallelism and multi threading async await , task etc with example
+19. How to make a BFF in .net for a single page application.
+20. how do you investigate performance in 3 tier architecture application
+21. write a code to count number of open and closing brackets for each of [{( the code should return error if the input string has mismatched closing brackets. what data structure you use and what is complexity and storage for that.
+22. TDD how do you write unit tests, what are mock libraries you use what part of the test you mock etc.
+
+FE: 
+
+1. When do you reach for Context vs Redux/RTK vs React Query?
+2. what is prop drilling? How do you design state to avoid prop drilling and re-renders?
+3. what are Patterns for derived state and optimistic updates?
+4. How do you approach the performance optimisations for front-end applications Nextjs/React/angular
+5. what are session storage, local storage and cookies what kind of data you store in each place and how to ensure security.
+6. How angular app starts
+7. 2 way binding in angular
+8. dependency injection in angular
+9. What are React Hooks? Can you give examples of some common hooks and their use cases?
+10. How would you manage global state in a large React application?
+11. What is the virtual DOM in React, and why is it important?
+12. In TypeScript, what is the difference between an interface and a type alias? Can you give an example of when you might use one vs the other?
+13. How do you ensure the web applications you develop are accessible (meet accessibility standards such as WCAG AA)?
+14. What are styled-components (CSS-in-JS) and why might a project use them instead of traditional CSS files?
+
+
+IaC/Devops:
+
+1. What changes you do in your Iac code for a scenarios where there are multiple instances of lambdas and the database is running out of connections
+2. how to you design the yaml file to deploy a lambda in AWS
+3. How do you secure an API endpoint in APIM (Azure)
+4. How you design a Disaster recovery (DR) site for your website.
+5. Explain RPO and RTO in context to DR.
+6. Some questions on GitHub actions.
+7. how to write a code to implement Kubernetes and containers in CDK 
+8. how to give permissions to a lambda to read from S3 in CDK
+9. write a simple cdk code to deploy a lambda
+10. what is msbuild and dotnetcli and their preference etc.
+11. what all steps you'll follow to write a docker image file for a node application or react app or .net app
+12. What is Continuous Integration and Continuous Delivery/Deployment (CI/CD), and why are they important in modern software development
+13. What is Azure DevOps, and what services does it provide?
+14. How would you set up a CI/CD pipeline for a .NET Core application using Azure DevOps?
+15. Have you used Terraform or Azure ARM/Bicep? How do they differ, and what is your approach to provisioning cloud resources using these tools?
+16. What is Kubernetes and how does it relate to Docker? Can you explain some fundamental concepts of Kubernetes (like Pods, Nodes, Deployments, Services)?
+17. How do you manage application secrets and configuration in a CI/CD pipeline and in containerized deployments?
+18. What branching strategy do you typically use with Git in a CI/CD environment (e.g., GitFlow vs trunk-based), and how do you ensure the code in main/master is always deployable?
+
+
+Behavioral:
+1. Tell me the instance when you resolved conflict in your team.
+2. instance when you gave an idea to change a process in the company.
+3. instance when your decision cost financial loss to company, how you dealt with it the learnings.
+4. instance when you learned something quickly and implemented it in a project.
+5. in your view what is a successful handover
+6. how do you keep yourself updated with the technology.
+7. if your client has announced the product release date in press and you foresee that deadline is impossible to meet with the current pace of the project how will you approach this scenario.
+8. instance when you got a constructive feedback about your work.
+9. How have you learnt something new and how did you implement it
